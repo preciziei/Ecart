@@ -190,8 +190,8 @@ export function SettingsScreen() {
           value={lang}
           onChange={setLang}
           options={[
-            { value: "ro", label: "Română" },
-            { value: "en", label: "English" },
+            { value: "ro", label: "🇷🇴 Română" },
+            { value: "en", label: "🇬🇧 English" },
           ]}
         />
       </div>
