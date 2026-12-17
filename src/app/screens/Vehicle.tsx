@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { fmtAge } from "../lib/format";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
+import { photoFor } from "../vehicle-files";
 import { Button, ListItem, LineBadge, PanelHeader, SectionTitle, cx } from "../ui";
 import { EtaText, StopTitle } from "./common";
 
@@ -92,6 +93,22 @@ export function VehicleScreen() {
           {v.q < 2 && upcoming.length > 0 && <p className="px-4 pt-2 text-xs text-on-surface-variant">{t("estimatedHint")}</p>}
         </>
       )}
+      <VehiclePhoto label={v.label} />
+    </div>
+  );
+}
+
+function VehiclePhoto({ label }: { label: string }) {
+  const t = useT();
+  const photo = photoFor(label);
+  if (!photo) return null;
+  const credit = t("photoBy", { author: photo.author });
+  return (
+    <div className="px-4 pt-4">
+      {photo.image && <img src={photo.image} alt={credit} className="mb-2 max-h-80 w-full rounded-2xl bg-surface-container object-contain" />}
+      <a href={photo.source} target="_blank" rel="noreferrer" className="text-sm text-primary">
+        {credit}
+      </a>
     </div>
   );
 }

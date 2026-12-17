@@ -13,6 +13,7 @@ import { LinesScreen } from "./screens/Lines";
 import { NearbyScreen } from "./screens/Nearby";
 import { SavedScreen } from "./screens/Saved";
 import { SearchScreen } from "./screens/Search";
+import { PhotosScreen } from "./screens/Photos";
 import { SettingsScreen } from "./screens/Settings";
 import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
@@ -41,6 +42,7 @@ function Content() {
       <Route path="/saved" element={<SavedScreen />} />
       <Route path="/search" element={<SearchScreen />} />
       <Route path="/settings" element={<SettingsScreen />} />
+      <Route path="/settings/photos" element={<PhotosScreen />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

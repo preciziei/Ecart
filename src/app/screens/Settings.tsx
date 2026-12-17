@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useT } from "../i18n";
 import { useBack } from "../routes";
 import { checkForUpdate, useUpdate } from "../native/updater";
 import { isNative } from "../platform";
 import { useStore, type Lang } from "../store";
 import { SEEDS, type ThemeMode } from "../theme";
-import { Button, PanelHeader, SectionTitle, Segmented, cx } from "../ui";
+import { Button, ListItem, PanelHeader, SectionTitle, Segmented, cx } from "../ui";
 
 interface InstallEvent extends Event {
   prompt: () => Promise<void>;
@@ -108,6 +109,9 @@ export function SettingsScreen() {
   const setDynamicColor = useStore((s) => s.setDynamicColor);
   const systemAccent = useStore((s) => s.systemAccent);
   const useSystem = isNative && !!systemAccent && dynamicColor;
+  const devOptions = useStore((s) => s.devOptions);
+  const setDevOptions = useStore((s) => s.setDevOptions);
+  const navigate = useNavigate();
   const { available, install } = useInstallPrompt();
 
   return (
@@ -204,6 +208,10 @@ export function SettingsScreen() {
 
       <SectionTitle>{t("about")}</SectionTitle>
       <p className="px-4 text-sm leading-relaxed text-on-surface-variant">{t("credits")}</p>
+
+      <SectionTitle>{t("devOptions")}</SectionTitle>
+      <Switch checked={devOptions} onChange={setDevOptions} label={t("devOptions")} />
+      {devOptions && <ListItem title={t("vehiclePhotos")} onClick={() => navigate("/settings/photos")} />}
     </div>
   );
 }

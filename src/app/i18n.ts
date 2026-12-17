@@ -111,6 +111,14 @@ const en = {
   updateDownloading: "Downloading update {n}%",
   updateInstalling: "Installing update...",
   updatePermission: "Allow installs from Ecart in settings, then tap Restart",
+  photoBy: "Photo: {author}",
+  devOptions: "Developer options",
+  vehiclePhotos: "Vehicle photos",
+  photosWith: "With a photo ({n})",
+  photosMissing: "No photo ({n})",
+  photoImage: "Image",
+  photoCredit: "Credit link",
+  photosFilter: "Filter by number",
 } as const;
 
 export type Key = keyof typeof en;
@@ -225,6 +233,14 @@ const ro: Record<Key, string> = {
   updateDownloading: "Se descarcă actualizarea {n}%",
   updateInstalling: "Se instalează actualizarea...",
   updatePermission: "Permite instalarea din Ecart în setări, apoi apasă Repornește",
+  photoBy: "Foto: {author}",
+  devOptions: "Opțiuni pentru dezvoltatori",
+  vehiclePhotos: "Fotografii vehicule",
+  photosWith: "Cu fotografie ({n})",
+  photosMissing: "Fără fotografie ({n})",
+  photoImage: "Imagine",
+  photoCredit: "Doar credit",
+  photosFilter: "Filtrează după număr",
 };
 
 const dict: Record<Lang, Record<Key, string>> = { en, ro };

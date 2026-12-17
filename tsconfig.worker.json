@@ -15,5 +15,5 @@
     "noUnusedParameters": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["worker-configuration.d.ts", "src/worker", "src/shared", "test/**/*.ts"]
+  "include": ["worker-configuration.d.ts", "src/worker", "src/shared", "src/app/photos.ts", "test/**/*.ts"]
 }

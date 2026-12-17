@@ -34,6 +34,8 @@ interface State {
   dynamicColor: boolean;
   /** Download and install app updates without asking first (native only). */
   autoInstall: boolean;
+  /** Show the vehicle-photo coverage list in settings. */
+  devOptions: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -51,6 +53,7 @@ interface State {
   setLang: (l: Lang) => void;
   setDynamicColor: (b: boolean) => void;
   setAutoInstall: (b: boolean) => void;
+  setDevOptions: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -87,6 +90,7 @@ export const useStore = create<State>()(
       lang: browserLang(),
       dynamicColor: isNative,
       autoInstall: true,
+      devOptions: false,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -123,6 +127,7 @@ export const useStore = create<State>()(
       setLang: (lang) => set({ lang }),
       setDynamicColor: (dynamicColor) => set({ dynamicColor }),
       setAutoInstall: (autoInstall) => set({ autoInstall }),
+      setDevOptions: (devOptions) => set({ devOptions }),
 
       dark: false,
       systemAccent: null,
@@ -154,6 +159,7 @@ export const useStore = create<State>()(
         lang: s.lang,
         dynamicColor: s.dynamicColor,
         autoInstall: s.autoInstall,
+        devOptions: s.devOptions,
       }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },

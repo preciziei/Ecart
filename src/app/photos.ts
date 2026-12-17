@@ -1,0 +1,88 @@
+/** Fleet photo credits. A copyright entry never yields an image URL. */
+
+export type PhotoLicense = "copyright" | "own" | "cc-by";
+
+export interface PhotoEntry {
+  author: string;
+  source: string;
+  license: PhotoLicense;
+  /** Basename under vehicles/. Used only when the license allows shipping the file. */
+  file?: string;
+}
+
+export interface PhotoCredit {
+  author: string;
+  source: string;
+  license: PhotoLicense;
+  /** Present only for a shippable file that is actually in the repo. */
+  image?: string;
+}
+
+export const CATALOG: Record<string, PhotoEntry> = {
+  "2202": {
+    author: "sofspotter",
+    source: "https://transphoto.org/photo/2264769/",
+    license: "copyright",
+  },
+};
+
+const SHIPPABLE = new Set<PhotoLicense>(["own", "cc-by"]);
+
+/** webp, then jpeg, then jpg. */
+const EXT_RANK: Record<string, number> = { webp: 0, jpeg: 1, jpg: 2 };
+
+/** Catalog key: the fleet number, without a leading or trailing asterisk. */
+export function photoKey(label: string): string {
+  return label.trim().replace(/^\*+|\*+$/g, "");
+}
+
+function basename(path: string): string {
+  const slash = path.lastIndexOf("/");
+  return slash < 0 ? path : path.slice(slash + 1);
+}
+
+function stem(base: string): string {
+  const dot = base.lastIndexOf(".");
+  return dot < 0 ? base : base.slice(0, dot);
+}
+
+function rankOf(base: string): number | undefined {
+  const dot = base.lastIndexOf(".");
+  if (dot < 0) return undefined;
+  return EXT_RANK[base.slice(dot + 1).toLowerCase()];
+}
+
+/**
+ * URL for a shippable photo. `files` is a Vite glob: path → URL.
+ * An explicit `file` wins when that basename is present; otherwise the best
+ * extension whose name matches the fleet number.
+ */
+export function resolveImage(key: string, file: string | undefined, files: Record<string, string>): string | undefined {
+  let named: string | undefined;
+  let best: { rank: number; url: string } | undefined;
+  const want = file?.toLowerCase();
+  for (const [path, url] of Object.entries(files)) {
+    const base = basename(path);
+    const rank = rankOf(base);
+    if (rank === undefined) continue;
+    if (want && base.toLowerCase() === want) named = url;
+    if (stem(base) === key && (!best || rank < best.rank)) best = { rank, url };
+  }
+  return named ?? best?.url;
+}
+
+/** Credit for a fleet number, or null when the catalog has no entry. */
+export function lookupPhoto(
+  label: string,
+  files: Record<string, string>,
+  catalog: Record<string, PhotoEntry> = CATALOG,
+): PhotoCredit | null {
+  const key = photoKey(label);
+  const entry = catalog[key];
+  if (!entry) return null;
+  const credit: PhotoCredit = { author: entry.author, source: entry.source, license: entry.license };
+  if (!SHIPPABLE.has(entry.license)) return credit;
+  const image = resolveImage(key, entry.file, files);
+  if (image) credit.image = image;
+  return credit;
+}
