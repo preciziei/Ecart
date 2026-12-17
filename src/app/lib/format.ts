@@ -29,6 +29,34 @@ export function routeKind(r: Pick<RouteInfo, "type">): RouteKind {
   return "bus";
 }
 
+/** Official tram colors, by line number. */
+const TRAM_COLORS: Record<string, string> = {
+  "1": "ec008c",
+  "3": "00a650",
+  "5": "e77817",
+  "6": "f9c0c1",
+  "7": "2e3092",
+  "8": "d2e288",
+  "9": "4ea391",
+  "11": "f05b72",
+  "13": "00adef",
+};
+
+/** Primary bus lines are purple. */
+const PRIMARY_BUSES = new Set(
+  "18 19 20 23 23b 27 28 29 30 30b 36 41 42 43 43c 44 46 47 48 50 52 53 54 101 102 103 104 202 203 301 401 501 501b 502 503 503b 601 701 702 801 802 802b 901 902".split(" "),
+);
+const PRIMARY_BUS_COLOR = "a2238e";
+const DEFAULT_LINE_COLOR = "1565c0";
+
+/** The app's own color for a line, ignoring whatever the feed reports (it is often black). */
+export function lineColor(r: Pick<RouteInfo, "short" | "type">): string {
+  const short = r.short.trim().toLowerCase().replace(/\.$/, "");
+  if (r.type === 0) return TRAM_COLORS[short] ?? DEFAULT_LINE_COLOR;
+  if (r.type === 3 && PRIMARY_BUSES.has(short)) return PRIMARY_BUS_COLOR;
+  return DEFAULT_LINE_COLOR;
+}
+
 export function etaMinutes(sec: number): number {
   return Math.max(0, Math.round(sec / 60));
 }

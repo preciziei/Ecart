@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalS
 import { decodePolyline } from "../shared/geo";
 import { computeStopDest } from "../shared/stopdest";
 import type { LiveSnapshot, PatternInfo, RouteInfo, StaticBundle, StopInfo } from "../shared/types";
-import { norm } from "./lib/format";
+import { lineColor, norm } from "./lib/format";
 import { idbGet, idbSet } from "./lib/idb";
 import { API_BASE } from "./platform";
 
@@ -64,9 +64,10 @@ function buildIndex(b: StaticBundle): TransitIndex {
       set.add(p.routeId);
     }
   }
+  const routes = b.routes.map((r) => ({ ...r, color: lineColor(r) }));
   return {
-    routes: b.routes,
-    routesById: new Map(b.routes.map((r) => [r.id, r])),
+    routes,
+    routesById: new Map(routes.map((r) => [r.id, r])),
     stopsById: new Map(b.stops.map((s) => [s.id, s])),
     patterns: b.patterns,
     patternsByRoute,
