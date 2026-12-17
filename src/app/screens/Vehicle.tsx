@@ -4,6 +4,7 @@ import { useT } from "../i18n";
 import { fmtAge } from "../lib/format";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
+import { photoLicenseName } from "../photos";
 import { photoFor } from "../vehicle-files";
 import { Button, ListItem, LineBadge, PanelHeader, SectionTitle, cx } from "../ui";
 import { EtaText, StopTitle } from "./common";
@@ -102,7 +103,10 @@ function VehiclePhoto({ label }: { label: string }) {
   const t = useT();
   const photo = photoFor(label);
   if (!photo) return null;
-  const credit = t("photoBy", { author: photo.author });
+  const licenseName = photoLicenseName(photo.license);
+  const credit = licenseName
+    ? t("photoByLicense", { author: photo.author, license: licenseName })
+    : t("photoBy", { author: photo.author });
   return (
     <div className="px-4 pt-4">
       {photo.image && <img src={photo.image} alt={credit} className="mb-2 max-h-80 w-full rounded-2xl bg-surface-container object-contain" />}
