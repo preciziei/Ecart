@@ -1,0 +1,470 @@
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
+// MapLibre finds its worker through import.meta.url, which bundlers break. Point it at a real asset.
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { patternShape, useData } from "./data";
+import { useT } from "./i18n";
+import {
+  EMPTY,
+  drawArrow,
+  drawnRoutes,
+  routeFeatures,
+  stopFeatures,
+  vehicleProps,
+  visibleRouteSet,
+  type VehicleProps,
+} from "./map-data";
+import { paths, useFocus } from "./routes";
+import { useStore } from "./store";
+
+maplibregl.setWorkerUrl(workerUrl);
+
+const IASI: [number, number] = [27.5873, 47.1585];
+const STYLE_LIGHT = "https://tiles.openfreemap.org/styles/positron";
+const STYLE_DARK = "https://tiles.openfreemap.org/styles/dark";
+const TWEEN_MS = 3000;
+
+const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+interface Anim {
+  from: [number, number];
+  to: [number, number];
+  t0: number;
+  props: VehicleProps;
+}
+
+function setData(map: MlMap, id: string, data: GeoJSON.FeatureCollection) {
+  (map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
+}
+
+/** Add sources and layers. Runs on first load and again after every style swap. */
+function setupLayers(map: MlMap, dark: boolean) {
+  const casing = dark ? "#0b0f14" : "#ffffff";
+  const empty = { type: "geojson" as const, data: EMPTY };
+  for (const id of ["routes", "stops", "veh", "me"]) if (!map.getSource(id)) map.addSource(id, empty);
+
+  const add = (layer: maplibregl.LayerSpecification) => {
+    if (!map.getLayer(layer.id)) map.addLayer(layer);
+  };
+  const zoomR = (a: number, b: number): maplibregl.ExpressionSpecification => [
+    "interpolate",
+    ["linear"],
+    ["zoom"],
+    11,
+    a,
+    16,
+    b,
+  ];
+
+  add({
+    id: "routes-casing",
+    type: "line",
+    source: "routes",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": casing, "line-width": zoomR(5, 10), "line-opacity": 0.9 },
+  });
+  add({
+    id: "routes",
+    type: "line",
+    source: "routes",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": ["get", "color"], "line-width": zoomR(3, 6) },
+  });
+  add({
+    id: "stops-all",
+    type: "circle",
+    source: "stops",
+    minzoom: 15,
+    paint: {
+      "circle-radius": zoomR(3, 5.5),
+      "circle-color": dark ? "#2b3138" : "#ffffff",
+      "circle-stroke-color": dark ? "#9aa4ae" : "#5f6368",
+      "circle-stroke-width": 1.5,
+    },
+  });
+  add({
+    id: "stops-hot",
+    type: "circle",
+    source: "stops",
+    minzoom: 12,
+    filter: ["==", ["get", "hot"], 1],
+    paint: {
+      "circle-radius": zoomR(3.5, 6),
+      "circle-color": dark ? "#2b3138" : "#ffffff",
+      "circle-stroke-color": cssVar("--md-primary") || "#1565c0",
+      "circle-stroke-width": 2,
+    },
+  });
+  add({
+    id: "stop-sel",
+    type: "circle",
+    source: "stops",
+    filter: ["==", ["get", "id"], ""],
+    paint: {
+      "circle-radius": 11,
+      "circle-color": cssVar("--md-primary") || "#1565c0",
+      "circle-opacity": 0.28,
+      "circle-stroke-color": cssVar("--md-primary") || "#1565c0",
+      "circle-stroke-width": 3,
+    },
+  });
+  add({
+    id: "veh-halo",
+    type: "circle",
+    source: "veh",
+    filter: ["==", ["get", "sel"], 1],
+    paint: {
+      "circle-radius": 25,
+      "circle-color": cssVar("--md-primary") || "#1565c0",
+      "circle-opacity": 0.28,
+      "circle-stroke-color": cssVar("--md-primary") || "#1565c0",
+      "circle-stroke-width": 2,
+    },
+  });
+  add({
+    id: "veh-arrow",
+    type: "symbol",
+    source: "veh",
+    layout: {
+      "icon-image": ["get", "arrow"],
+      "icon-rotate": ["get", "hdg"],
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-size": zoomR(0.65, 1),
+    },
+    paint: { "icon-opacity": ["get", "op"] },
+  });
+  add({
+    id: "veh-dot",
+    type: "circle",
+    source: "veh",
+    paint: {
+      "circle-radius": zoomR(8, 12),
+      "circle-color": ["get", "color"],
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 2,
+      "circle-opacity": ["get", "op"],
+      "circle-stroke-opacity": ["get", "op"],
+    },
+  });
+  add({
+    id: "veh-label",
+    type: "symbol",
+    source: "veh",
+    layout: {
+      "text-field": ["get", "n"],
+      "text-font": ["Noto Sans Bold"],
+      "text-size": zoomR(9, 12),
+      "text-allow-overlap": true,
+      "text-ignore-placement": true,
+    },
+    paint: { "text-color": ["get", "tc"], "text-opacity": ["get", "op"] },
+  });
+  add({
+    id: "me-dot",
+    type: "circle",
+    source: "me",
+    paint: {
+      "circle-radius": 8,
+      "circle-color": "#1a73e8",
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 3,
+    },
+  });
+}
+
+/** Soften the basemap with the Material You palette. Missing layer ids are skipped. */
+function tintBasemap(map: MlMap, dark: boolean) {
+  const set = (layer: string, prop: string, value: string | number) => {
+    try {
+      if (map.getLayer(layer)) map.setPaintProperty(layer, prop as never, value as never);
+    } catch {
+      /* style variant without this layer */
+    }
+  };
+  const water = cssVar("--md-primary-container");
+  const bg = cssVar("--md-surface-container-low");
+  if (water) {
+    set("water", "fill-color", water);
+    set("water", "fill-opacity", dark ? 0.35 : 0.55);
+  }
+  if (bg) set("background", "background-color", bg);
+}
+
+export function MapView() {
+  const t = useT();
+  const navigate = useNavigate();
+  const focus = useFocus();
+  const { bundle, index, snapshot } = useData();
+  const selected = useStore((s) => s.selected);
+  const dark = useStore((s) => s.dark);
+  const seed = useStore((s) => s.seed);
+  const follow = useStore((s) => s.follow);
+  const setFollow = useStore((s) => s.setFollow);
+  const me = useStore((s) => s.me);
+  const sheetPad = useStore((s) => s.sheetPad);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MlMap | null>(null);
+  const [styleVersion, setStyleVersion] = useState(0);
+  const anim = useRef(new Map<string, Anim>());
+  const raf = useRef(0);
+  const followRef = useRef<string | null>(null);
+  const initialDark = useRef(dark);
+  const currentStyleDark = useRef(dark);
+  const framedFor = useRef<string | null>(null);
+  followRef.current = follow;
+
+  const vehicle = useMemo(
+    () => (focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined),
+    [focus.vehicleId, snapshot],
+  );
+
+  /* ---- create the map once ---- */
+  useEffect(() => {
+    const map = new maplibregl.Map({
+      container: containerRef.current!,
+      style: initialDark.current ? STYLE_DARK : STYLE_LIGHT,
+      center: IASI,
+      zoom: 12.6,
+      minZoom: 9,
+      maxZoom: 19,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      fadeDuration: 0,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
+    mapRef.current = map;
+    if (import.meta.env.DEV) (window as unknown as { __ecartMap?: MlMap }).__ecartMap = map;
+    map.on("error", (e) => console.warn("map error", e.error?.message ?? e));
+
+    const onStyle = () => {
+      setupLayers(map, currentStyleDark.current);
+      tintBasemap(map, currentStyleDark.current);
+      setStyleVersion((v) => v + 1);
+    };
+    map.on("style.load", onStyle);
+
+    map.on("click", (e) => {
+      const box: [maplibregl.PointLike, maplibregl.PointLike] = [
+        [e.point.x - 10, e.point.y - 10],
+        [e.point.x + 10, e.point.y + 10],
+      ];
+      const veh = map.queryRenderedFeatures(box, { layers: ["veh-dot"] })[0];
+      if (veh) return void navigate(paths.vehicle(String(veh.properties.id)));
+      const stop = map.queryRenderedFeatures(box, { layers: ["stops-hot", "stops-all"] })[0];
+      if (stop) navigate(paths.stop(String(stop.properties.id)));
+    });
+    map.on("mousemove", (e) => {
+      const hit = map.queryRenderedFeatures(e.point, { layers: ["veh-dot", "stops-hot", "stops-all"] }).length > 0;
+      map.getCanvas().style.cursor = hit ? "pointer" : "";
+    });
+    // A manual drag means the user wants to look elsewhere.
+    map.on("dragstart", () => {
+      if (followRef.current) setFollow(null);
+    });
+
+    const ro = new ResizeObserver(() => map.resize());
+    ro.observe(containerRef.current!);
+
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf.current);
+      map.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* ---- theme: swap basemap, re-tint on accent changes ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleVersion === 0) return;
+    if (currentStyleDark.current !== dark) {
+      currentStyleDark.current = dark;
+      map.setStyle(dark ? STYLE_DARK : STYLE_LIGHT);
+    } else {
+      tintBasemap(map, dark);
+    }
+  }, [dark, seed, styleVersion]);
+
+  /* ---- padding so framing accounts for the bottom sheet ---- */
+  useEffect(() => {
+    mapRef.current?.setPadding({ top: 0, left: 0, right: 0, bottom: sheetPad });
+  }, [sheetPad]);
+
+  /* ---- route lines and stops ---- */
+  const vehicleRoute = vehicle?.r;
+  const drawn = useMemo(() => drawnRoutes(selected, focus.lineId, vehicleRoute), [selected, focus.lineId, vehicleRoute]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !bundle || !index || styleVersion === 0) return;
+    setData(map, "routes", routeFeatures(bundle, index, drawn));
+    setData(map, "stops", stopFeatures(index, drawn));
+  }, [bundle, index, drawn, styleVersion]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleVersion === 0 || !map.getLayer("stop-sel")) return;
+    map.setFilter("stop-sel", ["==", ["get", "id"], focus.stopId ?? ""]);
+  }, [focus.stopId, styleVersion]);
+
+  /* ---- vehicles with smooth movement ---- */
+  const ensureArrow = (map: MlMap, p: VehicleProps) => {
+    if (!map.hasImage(p.arrow)) map.addImage(p.arrow, drawArrow(p.color), { pixelRatio: 2 });
+  };
+
+  const renderFrame = (now: number) => {
+    const map = mapRef.current;
+    if (!map || !map.getSource("veh")) return false;
+    const features: GeoJSON.Feature[] = [];
+    let moving = false;
+    for (const a of anim.current.values()) {
+      const k = reducedMotion() ? 1 : Math.min(1, (now - a.t0) / TWEEN_MS);
+      const e = 1 - (1 - k) ** 2;
+      if (k < 1) moving = true;
+      features.push({
+        type: "Feature",
+        properties: a.props,
+        geometry: {
+          type: "Point",
+          coordinates: [a.from[0] + (a.to[0] - a.from[0]) * e, a.from[1] + (a.to[1] - a.from[1]) * e],
+        },
+      });
+    }
+    setData(map, "veh", { type: "FeatureCollection", features });
+    const fid = followRef.current;
+    if (fid) {
+      const f = features.find((x) => x.properties?.id === fid);
+      if (f) map.jumpTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number] });
+    }
+    return moving;
+  };
+
+  const startLoop = () => {
+    cancelAnimationFrame(raf.current);
+    let last = 0;
+    const loop = (ts: number) => {
+      if (ts - last >= 33) {
+        last = ts;
+        if (!renderFrame(performance.now())) return;
+      }
+      raf.current = requestAnimationFrame(loop);
+    };
+    raf.current = requestAnimationFrame(loop);
+  };
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !index || styleVersion === 0) return;
+    const visible = visibleRouteSet(selected, focus.lineId, vehicleRoute);
+    const now = performance.now();
+    const wall = Date.now();
+    const next = new Map<string, Anim>();
+    for (const v of snapshot?.vehicles ?? []) {
+      if (visible && !visible.has(v.r) && v.id !== focus.vehicleId) continue;
+      const props = vehicleProps(v, index, wall, focus.vehicleId);
+      ensureArrow(map, props);
+      const to: [number, number] = [v.lon, v.lat];
+      const prev = anim.current.get(v.id);
+      let from = to;
+      if (prev) {
+        const k = reducedMotion() ? 1 : Math.min(1, (now - prev.t0) / TWEEN_MS);
+        const e = 1 - (1 - k) ** 2;
+        from = [prev.from[0] + (prev.to[0] - prev.from[0]) * e, prev.from[1] + (prev.to[1] - prev.from[1]) * e];
+      }
+      const unchanged = prev && prev.to[0] === to[0] && prev.to[1] === to[1];
+      next.set(v.id, { from: unchanged ? prev.from : from, to, t0: unchanged ? prev.t0 : now, props });
+    }
+    anim.current = next;
+    if (renderFrame(now)) startLoop();
+    // renderFrame/startLoop only touch refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, index, selected, focus.vehicleId, focus.lineId, vehicle, styleVersion]);
+
+  /* ---- user location ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleVersion === 0) return;
+    setData(map, "me", {
+      type: "FeatureCollection",
+      features: me ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [me.lon, me.lat] } }] : [],
+    });
+  }, [me, styleVersion]);
+
+  /* ---- camera: frame what the URL points at, once per target ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !bundle || !index || styleVersion === 0) return;
+    const key = focus.stopId
+      ? `s:${focus.stopId}`
+      : focus.lineId
+        ? `l:${focus.lineId}`
+        : focus.vehicleId
+          ? `v:${focus.vehicleId}`
+          : null;
+    if (!key) {
+      framedFor.current = null;
+      return;
+    }
+    if (framedFor.current === key) return;
+
+    if (focus.stopId) {
+      const s = index.stopsById.get(focus.stopId);
+      if (!s) return;
+      framedFor.current = key;
+      map.flyTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 15.5), essential: true });
+    } else if (focus.lineId) {
+      const b = new maplibregl.LngLatBounds();
+      for (const p of index.patternsByRoute.get(focus.lineId) ?? []) {
+        for (const [lat, lon] of patternShape(bundle, p)) b.extend([lon, lat]);
+      }
+      if (b.isEmpty()) return;
+      framedFor.current = key;
+      map.fitBounds(b, { padding: 56, maxZoom: 16, duration: 800 });
+    } else if (vehicle) {
+      framedFor.current = key;
+      map.flyTo({ center: [vehicle.lon, vehicle.lat], zoom: Math.max(map.getZoom(), 15), essential: true });
+    }
+  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, bundle, index, styleVersion]);
+
+  /* ---- external camera requests (locate button) ---- */
+  useEffect(() => {
+    const onFly = (e: Event) => {
+      const d = (e as CustomEvent<{ lat: number; lon: number; zoom?: number }>).detail;
+      mapRef.current?.flyTo({ center: [d.lon, d.lat], zoom: d.zoom ?? 15, essential: true });
+    };
+    const onZoom = (e: Event) => {
+      const d = (e as CustomEvent<number>).detail;
+      if (d > 0) mapRef.current?.zoomIn();
+      else mapRef.current?.zoomOut();
+    };
+    addEventListener("ecart:fly", onFly);
+    addEventListener("ecart:zoom", onZoom);
+    return () => {
+      removeEventListener("ecart:fly", onFly);
+      removeEventListener("ecart:zoom", onZoom);
+    };
+  }, []);
+
+  // MapLibre's stylesheet forces `position: relative` on its container, so size it through a wrapper.
+  return (
+    <div className="absolute inset-0">
+      <div ref={containerRef} role="application" aria-label={t("map")} className="h-full w-full" />
+    </div>
+  );
+}
+
+export function flyTo(lat: number, lon: number, zoom?: number) {
+  dispatchEvent(new CustomEvent("ecart:fly", { detail: { lat, lon, zoom } }));
+}
+
+export function zoomMap(dir: 1 | -1) {
+  dispatchEvent(new CustomEvent("ecart:zoom", { detail: dir }));
+}

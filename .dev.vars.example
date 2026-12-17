@@ -1,0 +1,3 @@
+# Copy to .dev.vars. Without a key, ALLOW_MOCK=1 serves a synthetic Iasi network.
+TRANZY_API_KEY=
+ALLOW_MOCK=1

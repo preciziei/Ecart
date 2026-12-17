@@ -1,0 +1,214 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { Geolocation } from "@capacitor/geolocation";
+import { haptic } from "./native/haptics";
+import { isNative } from "./platform";
+import { DEFAULT_SEED, type ThemeMode } from "./theme";
+
+export type Lang = "ro" | "en";
+
+export interface Preset {
+  id: string;
+  name: string;
+  routes: string[];
+}
+
+const MAX_RECENTS = 8;
+
+export interface Me {
+  lat: number;
+  lon: number;
+  accuracy: number;
+}
+
+interface State {
+  /* ---- persisted preferences and personal data ---- */
+  selected: string[];
+  presets: Preset[];
+  favorites: string[];
+  recentStops: string[];
+  seed: string;
+  mode: ThemeMode;
+  lang: Lang;
+  /** Use the Android system accent (Material You) as the seed. */
+  dynamicColor: boolean;
+  /** Download and install app updates without asking first (native only). */
+  autoInstall: boolean;
+  hydrated: boolean;
+
+  toggleRoute: (id: string) => void;
+  setSelected: (ids: string[]) => void;
+  clearSelected: () => void;
+  savePreset: (name: string) => void;
+  deletePreset: (id: string) => void;
+  toggleFavorite: (stopId: string) => void;
+  pushRecent: (stopId: string) => void;
+  removeRecent: (stopId: string) => void;
+  clearRecents: () => void;
+  restoreRecents: (list: string[]) => void;
+  setSeed: (hex: string) => void;
+  setMode: (m: ThemeMode) => void;
+  setLang: (l: Lang) => void;
+  setDynamicColor: (b: boolean) => void;
+  setAutoInstall: (b: boolean) => void;
+
+  /* ---- session only ---- */
+  dark: boolean;
+  /** Material You accent reported by Android, cached across launches. */
+  systemAccent: string | null;
+  setSystemAccent: (hex: string | null) => void;
+  follow: string | null;
+  me: Me | null;
+  locating: boolean;
+  locError: boolean;
+  /** Pixels of the map covered by the bottom sheet on phones. */
+  sheetPad: number;
+  setDark: (d: boolean) => void;
+  setFollow: (id: string | null) => void;
+  setMe: (me: Me | null) => void;
+  setLocating: (b: boolean) => void;
+  setLocError: (b: boolean) => void;
+  setSheetPad: (px: number) => void;
+}
+
+function browserLang(): Lang {
+  return typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("en") ? "en" : "ro";
+}
+
+export const useStore = create<State>()(
+  persist(
+    (set) => ({
+      selected: [],
+      presets: [],
+      favorites: [],
+      recentStops: [],
+      seed: DEFAULT_SEED,
+      mode: "system",
+      lang: browserLang(),
+      dynamicColor: isNative,
+      autoInstall: true,
+      hydrated: false,
+
+      toggleRoute: (id) => {
+        haptic();
+        set((s) => ({ selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id] }));
+      },
+      setSelected: (ids) => set({ selected: [...new Set(ids)] }),
+      clearSelected: () => set({ selected: [] }),
+      savePreset: (name) =>
+        set((s) =>
+          s.selected.length === 0
+            ? s
+            : {
+                presets: [
+                  ...s.presets.filter((p) => p.name !== name),
+                  { id: crypto.randomUUID(), name: name.trim() || "Preset", routes: s.selected },
+                ],
+              },
+        ),
+      deletePreset: (id) => set((s) => ({ presets: s.presets.filter((p) => p.id !== id) })),
+      toggleFavorite: (stopId) => {
+        haptic();
+        set((s) => ({
+          favorites: s.favorites.includes(stopId) ? s.favorites.filter((x) => x !== stopId) : [...s.favorites, stopId],
+        }));
+      },
+      pushRecent: (stopId) =>
+        set((s) => ({ recentStops: [stopId, ...s.recentStops.filter((x) => x !== stopId)].slice(0, MAX_RECENTS) })),
+      removeRecent: (stopId) => set((s) => ({ recentStops: s.recentStops.filter((x) => x !== stopId) })),
+      clearRecents: () => set({ recentStops: [] }),
+      restoreRecents: (list) => set({ recentStops: list.slice(0, MAX_RECENTS) }),
+      setSeed: (seed) => set({ seed }),
+      setMode: (mode) => set({ mode }),
+      setLang: (lang) => set({ lang }),
+      setDynamicColor: (dynamicColor) => set({ dynamicColor }),
+      setAutoInstall: (autoInstall) => set({ autoInstall }),
+
+      dark: false,
+      systemAccent: null,
+      setSystemAccent: (systemAccent) => set({ systemAccent }),
+      follow: null,
+      me: null,
+      locating: false,
+      locError: false,
+      sheetPad: 0,
+      setDark: (dark) => set({ dark }),
+      setFollow: (follow) => set({ follow }),
+      setMe: (me) => set({ me }),
+      setLocating: (locating) => set({ locating }),
+      setLocError: (locError) => set({ locError }),
+      setSheetPad: (sheetPad) => set({ sheetPad }),
+    }),
+    {
+      name: "ecart-prefs",
+      // Preferences are tiny and must survive an immediate reload, so they use synchronous localStorage.
+      // IndexedDB is reserved for the large static bundle and the last live snapshot.
+      storage: createJSONStorage(() => localStorage),
+      partialize: (s) => ({
+        selected: s.selected,
+        presets: s.presets,
+        favorites: s.favorites,
+        recentStops: s.recentStops,
+        seed: s.seed,
+        mode: s.mode,
+        lang: s.lang,
+        dynamicColor: s.dynamicColor,
+        autoInstall: s.autoInstall,
+      }),
+      onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
+    },
+  ),
+);
+
+/* ---------- geolocation ---------- */
+
+let stopWatch: (() => void) | null = null;
+
+export function requestLocation(onFirst?: (me: Me) => void): void {
+  const { setMe, setLocating, setLocError } = useStore.getState();
+  if (!isNative && !("geolocation" in navigator)) return;
+  setLocating(true);
+  setLocError(false);
+  let first = true;
+  const ok = (c: { latitude: number; longitude: number; accuracy: number }) => {
+    const me = { lat: c.latitude, lon: c.longitude, accuracy: c.accuracy };
+    setMe(me);
+    setLocError(false);
+    setLocating(false);
+    if (first) {
+      first = false;
+      onFirst?.(me);
+    }
+  };
+  const fail = () => {
+    setLocating(false);
+    setLocError(true);
+  };
+  stopWatch?.();
+  stopWatch = null;
+  const opts = { enableHighAccuracy: true, maximumAge: 10_000, timeout: 15_000 };
+  if (isNative) {
+    // The Capacitor plugin shows Android's own permission dialog.
+    let cancelled = false;
+    let id: string | null = null;
+    stopWatch = () => {
+      cancelled = true;
+      if (id) void Geolocation.clearWatch({ id });
+    };
+    void Geolocation.requestPermissions()
+      .then(() =>
+        Geolocation.watchPosition(opts, (pos, err) => {
+          if (pos) ok(pos.coords);
+          else if (err) fail();
+        }),
+      )
+      .then((watch) => {
+        id = watch;
+        if (cancelled) void Geolocation.clearWatch({ id: watch });
+      })
+      .catch(fail);
+    return;
+  }
+  const wid = navigator.geolocation.watchPosition((pos) => ok(pos.coords), fail, opts);
+  stopWatch = () => navigator.geolocation.clearWatch(wid);
+}

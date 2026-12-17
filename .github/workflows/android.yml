@@ -1,0 +1,112 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION_NAME: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build web bundle and sync Capacitor
+        run: |
+          npm run build:android
+          npx cap sync android
+
+      # A stable key is required: Android refuses to update an app signed with a different key.
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "::error::ANDROID_DEBUG_KEYSTORE secret is missing"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ecart-debug.keystore"
+          echo "ECART_KEYSTORE=$RUNNER_TEMP/ecart-debug.keystore" >> "$GITHUB_ENV"
+
+      - name: Assemble debug APK
+        working-directory: android
+        env:
+          ECART_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ECART_KEY_ALIAS: ecart
+        run: ./gradlew assembleDebug -PversionCode=${{ github.run_number }} -PversionName=${VERSION_NAME}
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk ecart.apk
+          prev=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' || true)
+          if [ -n "$prev" ] && git rev-parse -q --verify "refs/tags/$prev" >/dev/null; then
+            range="$prev..HEAD"
+          else
+            range="-n 15"
+          fi
+          {
+            echo "Build ${{ github.run_number }} (${GITHUB_SHA::7})"
+            echo
+            git log $range --pretty='- %s' | head -30
+          } > notes.md
+          gh release create "v${VERSION_NAME}" ecart.apk --target "$GITHUB_SHA" --title "Ecart ${VERSION_NAME}" --notes-file notes.md
+
+      - name: Keep the latest 15 releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[15:] | .[].tagName' |
+            while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done
+
+  deploy-worker:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Check for Cloudflare token
+        id: gate
+        run: echo "enabled=${{ env.CLOUDFLARE_API_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.gate.outputs.enabled == 'true'
+      - run: npm run deploy
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

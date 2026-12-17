@@ -1,0 +1,114 @@
+import { useEffect } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useData } from "../data";
+import { useT } from "../i18n";
+import { Share } from "@capacitor/share";
+import { isNative, PUBLIC_URL } from "../platform";
+import { paths, useBack } from "../routes";
+import { useStore } from "../store";
+import { IconButton, LineBadge, PanelHeader, SectionTitle, toast } from "../ui";
+import { ArrivalRow, StopTitle, groupByRoute, useArrivals } from "./common";
+
+export function shareLink(title: string, path: string, copied: string) {
+  const url = new URL(path, PUBLIC_URL).toString();
+  if (isNative) {
+    Share.share({ title, url, dialogTitle: title }).catch(() => undefined);
+  } else if (navigator.share) {
+    navigator.share({ title, url }).catch(() => undefined);
+  } else {
+    navigator.clipboard?.writeText(url).then(() => toast(copied), () => undefined);
+  }
+}
+
+export function StopScreen() {
+  const t = useT();
+  const navigate = useNavigate();
+  const back = useBack("/");
+  const { id = "" } = useParams();
+  const { index } = useData();
+  const stop = index?.stopsById.get(id);
+  const arrivals = useArrivals(id);
+  const favorite = useStore((s) => s.favorites.includes(id));
+  const toggleFavorite = useStore((s) => s.toggleFavorite);
+  const pushRecent = useStore((s) => s.pushRecent);
+
+  useEffect(() => {
+    if (stop) pushRecent(id);
+  }, [id, stop, pushRecent]);
+
+  if (index && !stop) {
+    return (
+      <div>
+        <PanelHeader title={t("stopNotFound")} onBack={back} backLabel={t("back")} />
+      </div>
+    );
+  }
+
+  const routes = [...(index?.stopRoutes.get(id) ?? [])]
+    .map((rid) => index!.routesById.get(rid)!)
+    .filter(Boolean)
+    .sort((a, b) => a.short.localeCompare(b.short, "en", { numeric: true }));
+  const groups = groupByRoute(arrivals);
+
+  return (
+    <div>
+      <PanelHeader
+        title={stop ? <StopTitle id={id} name={stop.name} /> : "..."}
+        subtitle={t("stop")}
+        onBack={back}
+        backLabel={t("back")}
+        actions={
+          <>
+            <IconButton
+              icon={favorite ? "star" : "starOutline"}
+              label={t("favorites")}
+              active={favorite}
+              onClick={() => toggleFavorite(id)}
+            />
+            <IconButton
+              icon="share"
+              label={t("share")}
+              onClick={() => shareLink(stop?.name ?? "Ecart", paths.stop(id), t("copied"))}
+            />
+          </>
+        }
+      />
+      <SectionTitle>{t("departures")}</SectionTitle>
+      {groups.length === 0 && <p className="px-4 py-6 text-on-surface-variant">{t("noArrivals")}</p>}
+      <div className="flex flex-col gap-3 px-3">
+        {groups.map(([rid, list]) => {
+          const route = index?.routesById.get(rid);
+          return (
+            <section
+              key={rid}
+              aria-label={`${t("line")} ${route?.short ?? rid}`}
+              className="overflow-hidden rounded-2xl bg-surface-container"
+            >
+              {list.slice(0, 3).map((a) => (
+                <ArrivalRow key={a.vehicleId} a={a} onClick={() => navigate(paths.vehicle(a.vehicleId))} />
+              ))}
+            </section>
+          );
+        })}
+      </div>
+      {routes.length > 0 && (
+        <>
+          <SectionTitle>{t("lines")}</SectionTitle>
+          <div className="flex flex-wrap gap-2 px-4 pb-2">
+            {routes.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                aria-label={`${t("openLine")} ${r.short}`}
+                onClick={() => navigate(paths.line(r.id))}
+                className="state rounded-lg p-1"
+              >
+                <LineBadge route={r} size="lg" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

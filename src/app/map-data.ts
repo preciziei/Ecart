@@ -1,0 +1,125 @@
+import type { Feature, FeatureCollection, LineString, Point } from "geojson";
+import type { LiveVehicle, StaticBundle } from "../shared/types";
+import { patternShape, type TransitIndex } from "./data";
+import { hexToCss, onColor } from "./lib/format";
+
+export const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+export interface Focus {
+  vehicleId?: string;
+  stopId?: string;
+  lineId?: string;
+}
+
+/** Vehicles older than this look faded; the server already drops them after 5 minutes. */
+export const FADE_AFTER_MS = 120_000;
+
+export function visibleRouteSet(
+  selected: readonly string[],
+  lineId: string | undefined,
+  vehicleRoute: string | undefined,
+): Set<string> | null {
+  if (selected.length) {
+    const s = new Set(selected);
+    if (vehicleRoute) s.add(vehicleRoute);
+    return s;
+  }
+  if (lineId) return new Set([lineId]);
+  if (vehicleRoute) return new Set([vehicleRoute]);
+  return null; // null means: show everything
+}
+
+/** Routes whose shapes and stops are drawn. */
+export function drawnRoutes(
+  selected: readonly string[],
+  lineId: string | undefined,
+  vehicleRoute: string | undefined,
+): Set<string> {
+  const s = new Set(selected);
+  if (lineId) s.add(lineId);
+  if (vehicleRoute) s.add(vehicleRoute);
+  return s;
+}
+
+export function routeFeatures(bundle: StaticBundle, index: TransitIndex, routes: Set<string>): FeatureCollection {
+  const features: Feature<LineString>[] = [];
+  const seen = new Set<string>();
+  for (const rid of routes) {
+    const route = index.routesById.get(rid);
+    if (!route) continue;
+    for (const p of index.patternsByRoute.get(rid) ?? []) {
+      const k = `${rid}:${p.shape}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      features.push({
+        type: "Feature",
+        properties: { rid, color: hexToCss(route.color) },
+        geometry: { type: "LineString", coordinates: patternShape(bundle, p).map(([lat, lon]) => [lon, lat]) },
+      });
+    }
+  }
+  return { type: "FeatureCollection", features };
+}
+
+export function stopFeatures(index: TransitIndex, hotRoutes: Set<string>): FeatureCollection {
+  const hot = new Set<string>();
+  for (const rid of hotRoutes) {
+    for (const p of index.patternsByRoute.get(rid) ?? []) for (const s of p.stops) hot.add(s);
+  }
+  const features: Feature<Point>[] = [];
+  for (const s of index.stopsById.values()) {
+    features.push({
+      type: "Feature",
+      properties: { id: s.id, name: s.name, hot: hot.has(s.id) ? 1 : 0 },
+      geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+export interface VehicleProps {
+  id: string;
+  n: string;
+  color: string;
+  tc: string;
+  arrow: string;
+  hdg: number;
+  op: number;
+  sel: number;
+}
+
+export function vehicleProps(v: LiveVehicle, index: TransitIndex, now: number, selectedId?: string): VehicleProps {
+  const route = index.routesById.get(v.r);
+  const color = hexToCss(route?.color ?? "5f6368");
+  return {
+    id: v.id,
+    n: route?.short ?? v.r ?? "?",
+    color,
+    tc: onColor(color),
+    arrow: `arrow-${color.slice(1)}`,
+    hdg: v.hdg,
+    op: now - v.ts > FADE_AFTER_MS ? 0.45 : 1,
+    sel: v.id === selectedId ? 1 : 0,
+  };
+}
+
+/** Draws an arrow pointing up, in the vehicle color, to be rotated around the badge. */
+export function drawArrow(color: string): ImageData {
+  const size = 96;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d")!;
+  ctx.beginPath();
+  ctx.moveTo(48, 4);
+  ctx.lineTo(61, 24);
+  ctx.lineTo(48, 19);
+  ctx.lineTo(35, 24);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  return ctx.getImageData(0, 0, size, size);
+}

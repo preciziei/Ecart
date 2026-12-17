@@ -1,0 +1,12 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+worker-configuration.d.ts
+test-results
+playwright-report
+*.tsbuildinfo
+.tranzy.env
+.keystore/
+*.keystore
+*.jks

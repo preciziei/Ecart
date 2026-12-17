@@ -1,0 +1,97 @@
+import { useNavigate, useParams } from "react-router-dom";
+import { useData, useNow } from "../data";
+import { useT } from "../i18n";
+import { fmtAge } from "../lib/format";
+import { paths, useBack } from "../routes";
+import { useStore } from "../store";
+import { Button, ListItem, LineBadge, PanelHeader, SectionTitle, cx } from "../ui";
+import { EtaText, StopTitle } from "./common";
+
+function Stat({ label, value, unit, dim }: { label: string; value: string; unit?: string; dim?: boolean }) {
+  return (
+    <div className="flex-1 rounded-2xl bg-surface-container px-4 py-3">
+      <p className="text-xs text-on-surface-variant">{label}</p>
+      <p className={cx("text-2xl font-medium tabular-nums", dim && "text-on-surface-variant")}>
+        {value}
+        {unit && <span className="ml-1 text-sm font-normal text-on-surface-variant">{unit}</span>}
+      </p>
+    </div>
+  );
+}
+
+export function VehicleScreen() {
+  const t = useT();
+  const navigate = useNavigate();
+  const back = useBack("/");
+  const { id = "" } = useParams();
+  const { snapshot, index, bundle } = useData();
+  const now = useNow();
+  const follow = useStore((s) => s.follow);
+  const setFollow = useStore((s) => s.setFollow);
+
+  const v = snapshot?.vehicles.find((x) => x.id === id);
+  if (!v || !index || !bundle) {
+    return (
+      <div>
+        <PanelHeader title={t("vehicle")} onBack={back} backLabel={t("back")} />
+        <p className="px-4 py-6 text-on-surface-variant">{snapshot ? t("vehicleNotFound") : t("loadingData")}</p>
+      </div>
+    );
+  }
+
+  const route = index.routesById.get(v.r);
+  const pattern = v.p >= 0 ? bundle.patterns[v.p] : undefined;
+  const age = Math.max(0, (now - v.ts) / 1000);
+  const following = follow === v.id;
+  const upcoming = pattern ? pattern.stops.slice(v.ni, v.ni + v.e.length) : [];
+
+  return (
+    <div>
+      <PanelHeader
+        title={pattern?.headsign ? t("towards", { x: pattern.headsign }) : `${t("vehicle")} ${v.label}`}
+        subtitle={v.label}
+        onBack={back}
+        backLabel={t("back")}
+        leading={route && <LineBadge route={route} size="lg" />}
+      />
+      <div className="flex gap-3 px-4 pb-3">
+        <Stat label={t("speed")} value={v.spd == null ? "-" : String(Math.round(v.spd))} unit={v.spd == null ? undefined : t("km")} />
+        <Stat label={t("lastUpdate")} value={fmtAge(age)} dim={age > 120} />
+      </div>
+      <div className="flex flex-wrap gap-2 px-4 pb-2">
+        <Button variant={following ? "filled" : "tonal"} icon="nearMe" onClick={() => setFollow(following ? null : v.id)}>
+          {following ? t("following") : t("follow")}
+        </Button>
+        {route && (
+          <Button variant="outlined" icon="list" onClick={() => navigate(paths.line(route.id))}>
+            {t("openLine")}
+          </Button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2 px-4 pb-1 text-sm text-on-surface-variant">
+        {v.w === 1 && <span className="rounded-full bg-surface-container-high px-3 py-1">&#9855; {t("wheelchair")}</span>}
+        {v.b === 1 && <span className="rounded-full bg-surface-container-high px-3 py-1">{t("bikes")}</span>}
+      </div>
+      {!pattern && <p className="px-4 py-3 text-sm text-on-surface-variant">{t("noRouteData")}</p>}
+      {pattern && (
+        <>
+          <SectionTitle>{t("nextStops")}</SectionTitle>
+          {upcoming.length === 0 && <p className="px-4 py-3 text-on-surface-variant">{t("noArrivals")}</p>}
+          {upcoming.map((sid, i) => {
+            const stop = index.stopsById.get(sid);
+            const secs = Math.max(0, v.e[i] - age);
+            return (
+              <ListItem
+                key={`${sid}-${i}`}
+                title={stop ? <StopTitle id={sid} name={stop.name} /> : sid}
+                trailing={<EtaText seconds={secs} className="text-base font-medium text-on-surface" />}
+                onClick={() => navigate(paths.stop(sid))}
+              />
+            );
+          })}
+          {v.q < 2 && upcoming.length > 0 && <p className="px-4 pt-2 text-xs text-on-surface-variant">{t("estimatedHint")}</p>}
+        </>
+      )}
+    </div>
+  );
+}

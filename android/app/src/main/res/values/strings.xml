@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ecart</string>
+    <string name="title_activity_main">Ecart</string>
+    <string name="package_name">com.preciziei.ecart</string>
+    <string name="custom_url_scheme">com.preciziei.ecart</string>
+</resources>

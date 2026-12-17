@@ -1,0 +1,421 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useData, useMediaQuery, useNow, useOnline } from "./data";
+import { Icon, type IconName } from "./icons";
+import { useT } from "./i18n";
+import { MapView, flyTo, zoomMap } from "./MapView";
+import { useBackHandler } from "./native/back";
+import { haptic } from "./native/haptics";
+import { useFocus } from "./routes";
+import { HomePanel, SearchPill, SelectedChips } from "./screens/Home";
+import { LineScreen } from "./screens/Line";
+import { LinesScreen } from "./screens/Lines";
+import { NearbyScreen } from "./screens/Nearby";
+import { SavedScreen } from "./screens/Saved";
+import { SearchScreen } from "./screens/Search";
+import { SettingsScreen } from "./screens/Settings";
+import { StopScreen } from "./screens/Stop";
+import { VehicleScreen } from "./screens/Vehicle";
+import { requestLocation, useStore } from "./store";
+import { Button, Fab, Snackbar, cx } from "./ui";
+import { fmtAge } from "./lib/format";
+
+const NAV: { to: string; icon: IconName; label: "map" | "lines" | "nearby" | "saved"; match: (p: string) => boolean }[] = [
+  { to: "/", icon: "map", label: "map", match: (p) => p === "/" || p.startsWith("/vehicle") || p.startsWith("/search") },
+  { to: "/lines", icon: "bus", label: "lines", match: (p) => p.startsWith("/lines") || p.startsWith("/line/") },
+  { to: "/nearby", icon: "nearMe", label: "nearby", match: (p) => p.startsWith("/nearby") },
+  { to: "/saved", icon: "bookmark", label: "saved", match: (p) => p.startsWith("/saved") || p.startsWith("/stop/") },
+];
+
+const NAV_H = 80;
+
+function Content() {
+  return (
+    <Routes>
+      <Route path="/" element={<HomePanel />} />
+      <Route path="/lines" element={<LinesScreen />} />
+      <Route path="/line/:id" element={<LineScreen />} />
+      <Route path="/stop/:id" element={<StopScreen />} />
+      <Route path="/vehicle/:id" element={<VehicleScreen />} />
+      <Route path="/nearby" element={<NearbyScreen />} />
+      <Route path="/saved" element={<SavedScreen />} />
+      <Route path="/search" element={<SearchScreen />} />
+      <Route path="/settings" element={<SettingsScreen />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+/* ---------- navigation ---------- */
+
+function NavBar() {
+  const t = useT();
+  const { pathname } = useLocation();
+  return (
+    <nav
+      aria-label={t("menu")}
+      className="fixed inset-x-0 bottom-0 z-30 flex items-start justify-around bg-surface-container pt-3 shadow-elev2"
+      style={{ height: `calc(${NAV_H}px + var(--safe-bottom))`, paddingBottom: "var(--safe-bottom)" }}
+    >
+      {NAV.map((n) => {
+        const active = n.match(pathname);
+        return (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            aria-current={active ? "page" : undefined}
+            className="flex w-20 flex-col items-center gap-1 text-xs font-medium text-on-surface-variant"
+          >
+            <span
+              className={cx(
+                "state grid h-8 w-16 place-items-center rounded-full",
+                active && "bg-secondary-container text-on-secondary-container",
+              )}
+            >
+              <Icon name={n.icon} />
+            </span>
+            <span className={cx(active && "text-on-surface")}>{t(n.label)}</span>
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+}
+
+function NavRail() {
+  const t = useT();
+  const { pathname } = useLocation();
+  const items = [...NAV, { to: "/settings", icon: "settings" as IconName, label: "settings" as const, match: (p: string) => p.startsWith("/settings") }];
+  return (
+    <nav aria-label={t("menu")} className="z-30 flex w-20 shrink-0 flex-col items-center gap-3 bg-surface py-4">
+      <div className="mb-2 grid size-12 place-items-center rounded-2xl bg-primary text-on-primary" aria-hidden="true">
+        <Icon name="bus" />
+      </div>
+      {items.map((n, i) => {
+        const active = n.match(pathname);
+        return (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            aria-current={active ? "page" : undefined}
+            className={cx("flex w-full flex-col items-center gap-1 text-xs font-medium text-on-surface-variant", i === items.length - 1 && "mt-auto")}
+          >
+            <span
+              className={cx(
+                "state grid h-8 w-14 place-items-center rounded-full",
+                active && "bg-secondary-container text-on-secondary-container",
+              )}
+            >
+              <Icon name={n.icon} />
+            </span>
+            <span className={cx(active && "text-on-surface")}>{t(n.label)}</span>
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+}
+
+/* ---------- bottom sheet (phones) ---------- */
+
+type Snap = 0 | 1 | 2;
+
+function BottomSheet({ children, resetKey, onDismiss }: { children: ReactNode; resetKey: string; onDismiss: () => void }) {
+  const t = useT();
+  const setSheetPad = useStore((s) => s.setSheetPad);
+  const [snap, setSnap] = useState<Snap>(1);
+  const [vh, setVh] = useState(() => window.innerHeight);
+  const [dragH, setDragH] = useState<number | null>(null);
+  const drag = useRef<{ startY: number; startH: number; lastY: number; lastT: number; v: number } | null>(null);
+
+  useEffect(() => {
+    const on = () => setVh(window.innerHeight);
+    addEventListener("resize", on);
+    return () => removeEventListener("resize", on);
+  }, []);
+  useEffect(() => setSnap(1), [resetKey]);
+  // Android back: first collapse a fully expanded sheet.
+  useBackHandler(() => {
+    if (snap !== 2) return false;
+    setSnap(1);
+    return true;
+  });
+
+  const avail = vh - NAV_H;
+  const heights: Record<Snap, number> = {
+    0: Math.min(200, Math.round(avail * 0.3)),
+    1: Math.round(avail * 0.55),
+    2: avail - 16,
+  };
+  const h = dragH ?? heights[snap];
+
+  useLayoutEffect(() => {
+    setSheetPad(h + NAV_H);
+    return () => setSheetPad(0);
+  }, [h, setSheetPad]);
+
+  const onDown = (e: React.PointerEvent) => {
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    drag.current = { startY: e.clientY, startH: heights[snap], lastY: e.clientY, lastT: e.timeStamp, v: 0 };
+    setDragH(heights[snap]);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const dt = Math.max(1, e.timeStamp - d.lastT);
+    d.v = (d.lastY - e.clientY) / dt; // px per ms, positive = moving up
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+    setDragH(Math.max(60, Math.min(heights[2], d.startH + (d.startY - e.clientY))));
+  };
+  const onUp = () => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    const cur = dragH ?? heights[snap];
+    const projected = cur + d.v * 180;
+    setDragH(null);
+    if (projected < heights[0] * 0.55) return onDismiss();
+    const order: Snap[] = [0, 1, 2];
+    const best = order.reduce((a, b) => (Math.abs(heights[b] - projected) < Math.abs(heights[a] - projected) ? b : a));
+    if (best !== snap) haptic();
+    setSnap(best);
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowUp") setSnap((s) => Math.min(2, s + 1) as Snap);
+    if (e.key === "ArrowDown") setSnap((s) => Math.max(0, s - 1) as Snap);
+  };
+
+  return (
+    <section
+      aria-label={t("menu")}
+      className="fixed inset-x-0 z-20 flex flex-col overflow-hidden rounded-t-[28px] bg-surface-container-low shadow-elev3"
+      style={{
+        bottom: `calc(${NAV_H}px + var(--safe-bottom))`,
+        height: h,
+        transition: dragH === null ? "height 0.28s cubic-bezier(0.2, 0, 0, 1)" : "none",
+      }}
+    >
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="Sheet height"
+        aria-valuemin={0}
+        aria-valuemax={2}
+        aria-valuenow={snap}
+        onKeyDown={onKey}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        className="flex h-8 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+      >
+        <span className="h-1 w-8 rounded-full bg-outline" />
+      </div>
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">{children}</div>
+    </section>
+  );
+}
+
+/* ---------- banners ---------- */
+
+function LoadingOverlay() {
+  const t = useT();
+  const { error, loading, refetch } = useData();
+  if (!loading) return null;
+  return (
+    <div className="absolute inset-0 z-40 grid place-items-center bg-surface/70 backdrop-blur-sm">
+      <div className="flex flex-col items-center gap-4 text-center">
+        {error ? (
+          <>
+            <p className="max-w-64 text-on-surface">{t("errorLoading")}</p>
+            <Button onClick={refetch}>{t("retry")}</Button>
+          </>
+        ) : (
+          <>
+            <div className="size-10 animate-spin rounded-full border-4 border-primary-container border-t-primary" />
+            <p className="text-on-surface-variant">{t("loadingData")}</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatusBanner() {
+  const t = useT();
+  const online = useOnline();
+  const { snapshot, error, fetching, loading, refetch } = useData();
+  const now = useNow();
+  if (loading) return null;
+  const age = snapshot ? (now - snapshot.at) / 1000 : Infinity;
+  let msg: string | null = null;
+  if (!online) msg = t("offline");
+  else if (snapshot && (snapshot.stale || age > 60)) msg = t("stale", { t: fmtAge(age) });
+  else if (error && !snapshot) msg = t("errorLoading");
+  if (!msg) return null;
+  return (
+    <div
+      role="status"
+      className="fade-in flex w-fit max-w-full items-center gap-3 self-center rounded-full bg-inverse-surface py-2 pl-4 pr-2 text-sm text-inverse-on-surface shadow-elev3"
+    >
+      <span>{msg}</span>
+      {online && (
+        <button type="button" onClick={refetch} className="state rounded-full px-3 py-1 font-medium text-inverse-primary">
+          {fetching ? "..." : t("retry")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/* ---------- floating map controls ---------- */
+
+function MapControls({ desktop }: { desktop: boolean }) {
+  const t = useT();
+  const focus = useFocus();
+  const me = useStore((s) => s.me);
+  const locating = useStore((s) => s.locating);
+  const follow = useStore((s) => s.follow);
+  const setFollow = useStore((s) => s.setFollow);
+  const onLocate = () => {
+    if (me) flyTo(me.lat, me.lon, 15.5);
+    requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
+  };
+  const sheetPad = useStore((s) => s.sheetPad);
+  // On phones the buttons ride just above the bottom sheet (or the nav bar when no sheet is open).
+  const bottom = `calc(${Math.max(sheetPad, NAV_H)}px + var(--safe-bottom) + 16px)`;
+  return (
+    <div
+      className={cx("absolute right-3 z-10 flex flex-col items-end gap-3", desktop && "top-4")}
+      style={desktop ? undefined : { bottom, transition: "bottom 0.28s cubic-bezier(0.2, 0, 0, 1)" }}
+    >
+      {desktop && (
+        <div className="flex flex-col overflow-hidden rounded-2xl bg-surface-container-high shadow-elev2">
+          <button type="button" aria-label={t("zoomIn")} onClick={() => zoomMap(1)} className="state grid size-12 place-items-center">
+            <Icon name="add" />
+          </button>
+          <button
+            type="button"
+            aria-label={t("zoomOut")}
+            onClick={() => zoomMap(-1)}
+            className="state grid size-12 place-items-center border-t border-outline-variant"
+          >
+            <span className="h-0.5 w-4 rounded bg-current" />
+          </button>
+        </div>
+      )}
+      {focus.vehicleId && (
+        <Fab
+          small
+          icon="nearMe"
+          label={follow === focus.vehicleId ? t("following") : t("follow")}
+          active={follow === focus.vehicleId}
+          onClick={() => setFollow(follow === focus.vehicleId ? null : focus.vehicleId!)}
+        />
+      )}
+      <Fab icon="locate" label={t("locate")} onClick={onLocate} busy={locating} active={!!me} />
+    </div>
+  );
+}
+
+/* ---------- keyboard shortcuts ---------- */
+
+function useShortcuts() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const focus = useFocus();
+  const follow = useStore((s) => s.follow);
+  const setFollow = useStore((s) => s.setFollow);
+  const handler = useCallback(
+    (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      const typing = el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable;
+      if (e.key === "Escape") {
+        if (typing) el.blur();
+        else if (pathname !== "/") navigate("/");
+        return;
+      }
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        navigate("/search");
+      } else if (e.key.toLowerCase() === "f" && focus.vehicleId) {
+        setFollow(follow === focus.vehicleId ? null : focus.vehicleId);
+      } else if (e.key.toLowerCase() === "l") {
+        requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
+      }
+    },
+    [navigate, pathname, focus.vehicleId, follow, setFollow],
+  );
+  useEffect(() => {
+    addEventListener("keydown", handler);
+    return () => removeEventListener("keydown", handler);
+  }, [handler]);
+}
+
+/* ---------- shell ---------- */
+
+export function Shell() {
+  const desktop = useMediaQuery("(min-width: 840px)");
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useShortcuts();
+
+  // Reset a stale "follow" when leaving the vehicle it belongs to.
+  const focus = useFocus();
+  const follow = useStore((s) => s.follow);
+  const setFollow = useStore((s) => s.setFollow);
+  useEffect(() => {
+    if (follow && follow !== focus.vehicleId) setFollow(null);
+  }, [follow, focus.vehicleId, setFollow]);
+
+  const isHome = pathname === "/";
+
+  return (
+    <div className="relative flex h-dvh w-full overflow-hidden bg-surface">
+      {desktop && <NavRail />}
+      {desktop && (
+        <aside className="z-20 flex w-[400px] shrink-0 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1 my-3">
+          <div key={pathname} className="fade-in scroll-thin min-h-0 flex-1 overflow-y-auto">
+            <Content />
+          </div>
+        </aside>
+      )}
+      <main className="relative min-w-0 flex-1">
+        <MapView />
+        {!desktop && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[calc(var(--safe-top)+12px)]">
+            <div className="pointer-events-auto">
+              <SearchPill />
+            </div>
+            <div className="pointer-events-auto">
+              <SelectedChips />
+            </div>
+            <div className="pointer-events-auto flex flex-col">
+              <StatusBanner />
+            </div>
+          </div>
+        )}
+        {desktop && (
+          <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center">
+            <div className="pointer-events-auto">
+              <StatusBanner />
+            </div>
+          </div>
+        )}
+        <MapControls desktop={desktop} />
+        <LoadingOverlay />
+      </main>
+      {!desktop && !isHome && (
+        <BottomSheet resetKey={pathname} onDismiss={() => navigate("/")}>
+          <div key={pathname} className="fade-in">
+            <Content />
+          </div>
+        </BottomSheet>
+      )}
+      {!desktop && <NavBar />}
+      <Snackbar />
+    </div>
+  );
+}

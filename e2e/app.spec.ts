@@ -1,0 +1,115 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const isPhone = (name: string) => name === "phone";
+
+async function ready(page: Page) {
+  await page.goto("/");
+  // The loading overlay disappears once the static bundle is in.
+  await expect(page.getByText("Loading the network")).toBeHidden();
+  await expect(page.getByText(/\d+ vehicles/).first()).toBeVisible();
+}
+
+test("shows live vehicles and the main navigation", async ({ page }, info) => {
+  await ready(page);
+  await expect(page.getByRole("application", { name: "Map" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lines" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "My location" })).toBeVisible();
+  if (!isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
+});
+
+test("selects several lines and keeps them after a reload", async ({ page }) => {
+  await ready(page);
+  await page.goto("/lines");
+  await page.getByRole("checkbox", { name: "Line 1", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Line 28", exact: true }).click();
+  await page.goto("/");
+  const group = page.getByRole("group", { name: "Selected lines" });
+  await expect(group.getByRole("checkbox", { name: "Line 1" })).toBeVisible();
+  await expect(group.getByRole("checkbox", { name: "Line 28" })).toBeVisible();
+  await page.reload();
+  await expect(group.getByRole("checkbox", { name: "Line 28" })).toBeVisible();
+  // Remove one with a tap.
+  await group.getByRole("checkbox", { name: "Line 28" }).click();
+  await expect(group.getByRole("checkbox", { name: "Line 28" })).toBeHidden();
+});
+
+test("saves a set of lines and reapplies it", async ({ page }) => {
+  await ready(page);
+  await page.goto("/lines");
+  await page.getByRole("checkbox", { name: "Line 1", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Line 50", exact: true }).click();
+  await page.getByRole("button", { name: "Save this selection" }).click();
+  await page.getByPlaceholder(/Name, for example/).fill("Commute");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Clear", exact: true }).first().click();
+  await page.getByRole("button", { name: "Commute", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("group", { name: "Selected lines" }).getByRole("checkbox")).toHaveCount(2);
+});
+
+test("search ignores diacritics and opens a stop with arrivals", async ({ page }) => {
+  await ready(page);
+  await page.keyboard.press("/");
+  await expect(page).toHaveURL(/\/search/);
+  const input = page.getByRole("searchbox");
+  await input.fill("tudor vladimirescu");
+  await page.getByRole("button", { name: /Tudor Vladimirescu - Gara/ }).first().click();
+  await expect(page).toHaveURL(/\/stop\//);
+  await expect(page.getByRole("heading", { name: /Tudor Vladimirescu/ })).toBeVisible();
+  await expect(page.getByText(/\d+ min|Now/).first()).toBeVisible();
+});
+
+test("opens a vehicle from the stop board and shows speed and next stops", async ({ page }) => {
+  await ready(page);
+  await page.goto("/stop/s3");
+  const row = page.getByRole("button", { name: /IS-/ }).first();
+  await row.click();
+  await expect(page).toHaveURL(/\/vehicle\//);
+  await expect(page.getByText("Speed", { exact: true })).toBeVisible();
+  await expect(page.getByText("km/h").first()).toBeVisible();
+  await expect(page.getByText("Next stops")).toBeVisible();
+  await page.getByRole("button", { name: "Follow" }).first().click();
+  await expect(page.getByRole("button", { name: "Following" }).first()).toBeVisible();
+});
+
+test("favorites persist and show up under Saved", async ({ page }) => {
+  await ready(page);
+  await page.goto("/stop/s3");
+  await page.getByRole("button", { name: "Favorite stops" }).click();
+  await page.goto("/saved");
+  await expect(page.getByText("Tudor Vladimirescu").first()).toBeVisible();
+});
+
+test("line page draws a direction diagram with vehicles", async ({ page }) => {
+  await ready(page);
+  await page.goto("/line/28");
+  await expect(page.getByRole("heading", { name: /Copou/ })).toBeVisible();
+  await page.getByRole("radio", { name: /Towards Copou/ }).click();
+  await expect(page.getByRole("list", { name: "Stops" }).getByRole("listitem").first()).toBeVisible();
+});
+
+test("settings: language and theme switch", async ({ page }) => {
+  await ready(page);
+  await page.goto("/settings");
+  await page.getByRole("radio", { name: "Română" }).click();
+  await expect(page.getByRole("heading", { name: "Setări" })).toBeVisible();
+  await page.getByRole("radio", { name: "Întunecată" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.getByRole("radio", { name: "Luminoasă" }).click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+});
+
+test("keeps working offline with the last known data", async ({ page, context }) => {
+  await ready(page);
+  // Wait for the service worker to take control so the shell is cached.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect(page.getByText(/\d+ vehicles/).first()).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText(/You are offline/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "My location" })).toBeVisible();
+  await context.setOffline(false);
+});
