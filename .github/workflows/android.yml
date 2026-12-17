@@ -57,9 +57,13 @@ jobs:
       - name: Decode signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+          ECART_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           test -n "$KEYSTORE_B64" || { echo "::error::ANDROID_DEBUG_KEYSTORE secret is missing"; exit 1; }
+          test -n "$ECART_KEYSTORE_PASSWORD" || { echo "::error::ANDROID_KEYSTORE_PASSWORD secret is missing"; exit 1; }
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ecart-debug.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/ecart-debug.keystore" -storepass:env ECART_KEYSTORE_PASSWORD -alias ecart >/dev/null \
+            || { echo "::error::Keystore password or alias 'ecart' does not match ANDROID_DEBUG_KEYSTORE"; exit 1; }
           echo "ECART_KEYSTORE=$RUNNER_TEMP/ecart-debug.keystore" >> "$GITHUB_ENV"
 
       - name: Assemble debug APK

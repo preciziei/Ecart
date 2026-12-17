@@ -26,12 +26,16 @@ android {
     signingConfigs {
         // A stable debug key is required so each CI build can update the previous one in place.
         def ks = System.getenv("ECART_KEYSTORE")
+        def storePass = System.getenv("ECART_KEYSTORE_PASSWORD")
         if (ks) {
+            if (!storePass) {
+                throw new GradleException("ECART_KEYSTORE is set but ECART_KEYSTORE_PASSWORD is empty")
+            }
             ci {
                 storeFile file(ks)
-                storePassword System.getenv("ECART_KEYSTORE_PASSWORD")
+                storePassword storePass
                 keyAlias System.getenv("ECART_KEY_ALIAS") ?: "ecart"
-                keyPassword System.getenv("ECART_KEYSTORE_PASSWORD")
+                keyPassword storePass
             }
         }
     }
