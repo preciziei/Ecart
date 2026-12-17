@@ -7,15 +7,19 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// CI passes -PversionCode=$GITHUB_RUN_NUMBER -PversionName=0.1.N; the updater compares the build number.
+// Resolve first: a parenthesized expression after versionCode is parsed as the setter call, and chaining .toInteger() converts the null return.
+def appVersionCode = (project.findProperty("versionCode") ?: "1").toInteger()
+def appVersionName = project.findProperty("versionName") ?: "0.1.0-local"
+
 android {
     namespace = "com.preciziei.ecart"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.preciziei.ecart"
         minSdkVersion rootProject.ext.minSdkVersion
-        // CI passes -PversionCode=$GITHUB_RUN_NUMBER -PversionName=0.1.N; the updater compares the build number.
-        versionCode (project.findProperty("versionCode") ?: "1").toInteger()
-        versionName (project.findProperty("versionName") ?: "0.1.0-local")
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
