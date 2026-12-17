@@ -18,9 +18,11 @@ function LineRow({ route, count }: { route: RouteInfo; count: number }) {
   const navigate = useNavigate();
   const selected = useStore((s) => s.selected.includes(route.id));
   const toggle = useStore((s) => s.toggleRoute);
-  const color = hexToCss(route.color);
+  const idle = count === 0;
+  // Lines with nothing running are grayed out so the active ones stand out.
+  const color = idle && !selected ? "var(--md-outline)" : hexToCss(route.color);
   return (
-    <div className="flex min-h-14 items-center gap-1 pl-3 pr-2">
+    <div className={cx("flex min-h-14 items-center gap-1 pl-3 pr-2", idle && "opacity-60")}>
       <button
         type="button"
         role="checkbox"
@@ -158,7 +160,10 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
 
   const groups = KIND_ORDER.map((k) => ({
     kind: k,
-    routes: (index?.routes ?? []).filter((r) => routeKind(r) === k),
+    // Array.prototype.sort is stable: lines keep their numeric order inside each half.
+    routes: (index?.routes ?? [])
+      .filter((r) => routeKind(r) === k)
+      .sort((a, b) => Number((counts.get(b.id) ?? 0) > 0) - Number((counts.get(a.id) ?? 0) > 0)),
   })).filter((g) => g.routes.length);
 
   return (
