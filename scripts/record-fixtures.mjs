@@ -30,6 +30,8 @@ for (const name of ["routes", "stops", "trips", "stop_times", "shapes", "vehicle
   await writeFile(new URL(`${name}.json`, dir), JSON.stringify(rows));
   console.log(`${name}: ${rows.length} rows in ${Date.now() - t0} ms`);
   if (name === "vehicles") {
+    // Tests need the recording time; file mtimes are lost on git checkout.
+    await writeFile(new URL("recorded-at.json", dir), JSON.stringify({ "vehicles.json": Date.now() }) + "\n");
     console.log("sample vehicle:", rows[0]);
     const moving = rows.map((v) => v.speed).filter((s) => s > 0);
     console.log("max reported speed:", Math.max(...moving), "(over ~25 suggests km/h, under ~20 suggests m/s)");

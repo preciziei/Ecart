@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SpeedModel } from "../../src/shared/eta";
@@ -10,6 +10,8 @@ import { RouteRow, ShapeRow, StopRow, StopTimeRow, TripRow, VehicleRow, parseRow
 const dir = join(import.meta.dirname, "../fixtures/tranzy");
 const have = existsSync(join(dir, "vehicles.json"));
 const load = (n: string) => JSON.parse(readFileSync(join(dir, `${n}.json`), "utf8"));
+// File mtimes change on every git checkout, so the recording time lives in recorded-at.json.
+const recordedAt = (file: string): number => load("recorded-at")[file];
 
 describe.skipIf(!have)("real Iasi feed", () => {
   const built = () =>
@@ -42,7 +44,7 @@ describe.skipIf(!have)("real Iasi feed", () => {
     const patterns: RuntimePattern[] = bundle.patterns.map((p) => ({ ...p, path: patternPath(p) }));
     const tracker = new Tracker(patterns, tripPattern, new SpeedModel(), "auto");
     // "Now" is when the snapshot was recorded. The feed is in true UTC.
-    const now = statSync(join(dir, "vehicles.json")).mtimeMs;
+    const now = recordedAt("vehicles.json");
     const out = tracker.process(rows, now);
     const inService = rows.filter((v) => v.route_id || v.trip_id).length;
     expect(out.length).toBeLessThanOrEqual(inService);
@@ -70,9 +72,9 @@ describe.skipIf(!have)("real Iasi feed", () => {
     // Needs two different fixes; the feed can repeat the same timestamps when it is stale.
     const sameFix = first.every((v) => second.find((w) => w.id === v.id)?.timestamp === v.timestamp);
     if (sameFix) return console.warn("recorded snapshots share timestamps; direction check skipped");
-    const t1 = statSync(join(dir, "vehicles.json")).mtimeMs;
+    const t1 = recordedAt("vehicles.json");
     const a = tracker.process(first, t1);
-    const t2 = statSync(join(dir, "vehicles-2.json")).mtimeMs;
+    const t2 = recordedAt("vehicles-2.json");
     const b = tracker.process(second, t2);
     // Every match must be on a pattern of the vehicle's own route and reasonably close to it.
     const matched = b.filter((v) => v.p >= 0);
