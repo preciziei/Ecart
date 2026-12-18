@@ -113,12 +113,27 @@ export function SettingsScreen() {
   const setDevOptions = useStore((s) => s.setDevOptions);
   const showGarage = useStore((s) => s.showGarage);
   const setShowGarage = useStore((s) => s.setShowGarage);
+  const showIdleLines = useStore((s) => s.showIdleLines);
+  const setShowIdleLines = useStore((s) => s.setShowIdleLines);
   const navigate = useNavigate();
   const { available, install } = useInstallPrompt();
 
   return (
     <div className="pb-6">
       <PanelHeader title={t("settings")} onBack={back} backLabel={t("back")} />
+
+      <SectionTitle>{t("language")}</SectionTitle>
+      <div className="px-4">
+        <Segmented<Lang>
+          label={t("language")}
+          value={lang}
+          onChange={setLang}
+          options={[
+            { value: "ro", label: "🇷🇴 Română" },
+            { value: "en", label: "🇬🇧 English" },
+          ]}
+        />
+      </div>
 
       <SectionTitle>{t("theme")}</SectionTitle>
       <div className="px-4">
@@ -188,18 +203,8 @@ export function SettingsScreen() {
       <SectionTitle>{t("map")}</SectionTitle>
       <Switch checked={showGarage} onChange={setShowGarage} label={t("showGarage")} />
 
-      <SectionTitle>{t("language")}</SectionTitle>
-      <div className="px-4">
-        <Segmented<Lang>
-          label={t("language")}
-          value={lang}
-          onChange={setLang}
-          options={[
-            { value: "ro", label: "🇷🇴 Română" },
-            { value: "en", label: "🇬🇧 English" },
-          ]}
-        />
-      </div>
+      <SectionTitle>{t("lines")}</SectionTitle>
+      <Switch checked={showIdleLines} onChange={setShowIdleLines} label={t("showIdleLines")} />
 
       {available && !isNative && (
         <div className="px-4 pt-6">

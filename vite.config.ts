@@ -17,7 +17,7 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
-        name: "Ecart - Transport public Iași",
+        name: "Ecart - Transport public Ieșean",
         short_name: "Ecart",
         description: "Live buses, trams and trolleybuses in Iași: positions, speeds and arrival times.",
         lang: "ro",

@@ -47,7 +47,7 @@ export interface TransitIndex {
   patternsByRoute: Map<string, PatternInfo[]>;
   /** Routes serving each stop. */
   stopRoutes: Map<string, Set<string>>;
-  /** Most common onward headsign per stop (direction hint). Missing when none qualifies. */
+  /** Direction hint per stop: majority headsign of the dominant flow, otherwise the shared place ahead. Missing when no flow dominates. */
   stopDest: Map<string, string>;
 }
 

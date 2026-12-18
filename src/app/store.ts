@@ -21,6 +21,13 @@ export interface Me {
   accuracy: number;
 }
 
+/** Boarding stop and destination while a vehicle is open. Stop ids, resolved against the live pattern. */
+export interface Trip {
+  vehicleId: string;
+  from: string | null;
+  to: string | null;
+}
+
 interface State {
   /* ---- persisted preferences and personal data ---- */
   selected: string[];
@@ -38,6 +45,8 @@ interface State {
   devOptions: boolean;
   /** Draw vehicles parked on the garage routes (65 trams, 59 buses). Off by default. */
   showGarage: boolean;
+  /** List lines that currently have no vehicles. On by default. */
+  showIdleLines: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -57,6 +66,7 @@ interface State {
   setAutoInstall: (b: boolean) => void;
   setDevOptions: (b: boolean) => void;
   setShowGarage: (b: boolean) => void;
+  setShowIdleLines: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -64,17 +74,27 @@ interface State {
   systemAccent: string | null;
   setSystemAccent: (hex: string | null) => void;
   follow: string | null;
+  /** The vehicle sheet is closed while following, until the line badge opens it again. */
+  menuHidden: boolean;
+  trip: Trip | null;
   me: Me | null;
   locating: boolean;
   locError: boolean;
   /** Pixels of the map covered by the bottom sheet on phones. */
   sheetPad: number;
+  /** Pixels of the map covered by the trip bar, so the camera can clear it. */
+  topPad: number;
   setDark: (d: boolean) => void;
   setFollow: (id: string | null) => void;
+  /** Follow this vehicle and close its menu. */
+  startFollow: (id: string) => void;
+  setMenuHidden: (b: boolean) => void;
+  setTrip: (trip: Trip | null) => void;
   setMe: (me: Me | null) => void;
   setLocating: (b: boolean) => void;
   setLocError: (b: boolean) => void;
   setSheetPad: (px: number) => void;
+  setTopPad: (px: number) => void;
 }
 
 function browserLang(): Lang {
@@ -95,6 +115,7 @@ export const useStore = create<State>()(
       autoInstall: true,
       devOptions: false,
       showGarage: false,
+      showIdleLines: true,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -133,21 +154,32 @@ export const useStore = create<State>()(
       setAutoInstall: (autoInstall) => set({ autoInstall }),
       setDevOptions: (devOptions) => set({ devOptions }),
       setShowGarage: (showGarage) => set({ showGarage }),
+      setShowIdleLines: (showIdleLines) => set({ showIdleLines }),
 
       dark: false,
       systemAccent: null,
       setSystemAccent: (systemAccent) => set({ systemAccent }),
       follow: null,
+      menuHidden: false,
+      trip: null,
       me: null,
       locating: false,
       locError: false,
       sheetPad: 0,
+      topPad: 0,
       setDark: (dark) => set({ dark }),
       setFollow: (follow) => set({ follow }),
+      startFollow: (id) => {
+        haptic();
+        set({ follow: id, menuHidden: true });
+      },
+      setMenuHidden: (menuHidden) => set({ menuHidden }),
+      setTrip: (trip) => set({ trip }),
       setMe: (me) => set({ me }),
       setLocating: (locating) => set({ locating }),
       setLocError: (locError) => set({ locError }),
       setSheetPad: (sheetPad) => set({ sheetPad }),
+      setTopPad: (topPad) => set({ topPad }),
     }),
     {
       name: "ecart-prefs",
@@ -166,6 +198,7 @@ export const useStore = create<State>()(
         autoInstall: s.autoInstall,
         devOptions: s.devOptions,
         showGarage: s.showGarage,
+        showIdleLines: s.showIdleLines,
       }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },

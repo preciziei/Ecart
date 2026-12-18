@@ -70,6 +70,21 @@ const LINES: MockLine[] = [
     vehicles: 3,
     speedKmh: 21,
   },
+  {
+    id: "9",
+    short: "9",
+    long: "Copou - Tatarasi",
+    color: "6a1b9a",
+    type: 0,
+    waypoints: [
+      [47.186, 27.57],
+      [47.17, 27.59],
+      [47.149, 27.615],
+    ],
+    names: ["Copou Nord", "Centru", "Tatarasi Nord"],
+    vehicles: 0,
+    speedKmh: 18,
+  },
 ];
 
 interface MockPattern {

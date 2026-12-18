@@ -45,7 +45,7 @@ flowchart LR
 - `StaticBundle { version, generatedAt, routes, stops, patterns }`.
 - `PatternInfo { id, key, routeId, dir, headsign, stops[], stopDist[], length, shape }`: `id` is an index only valid within one bundle; `key` is a stable signature for persisting learned speeds; `shape` is a precision-5 polyline.
 - `LiveSnapshot { bundle, at, stale, vehicles: LiveVehicle[] }`. `LiveVehicle` uses short keys: `r` route, `p` pattern (-1 unmatched), `d` meters along, `ni` next stop index, `e[]` seconds to stops, `q` ETA quality 0/1/2.
-- `stopDest` (in `TransitIndex`, `Map<stopId, headsign>`): most common headsign among patterns that leave the stop, ignoring headsigns equal to the stop name. Shown via `StopTitle` as "to X".
+- `stopDest` (in `TransitIndex`, `Map<stopId, string>`): direction hint for the dominant departure — a headsign only when it is a strict majority of that flow (loop termini count only on the return half), otherwise the furthest shared place ahead, skipping street names. Shown via `StopTitle` as "to X".
 
 ## Persisted state (zustand, localStorage key `ecart-prefs`)
 

@@ -12,8 +12,8 @@ describe("api", () => {
     const res = await get("/api/static");
     expect(res.status).toBe(200);
     const bundle = (await res.json()) as StaticBundle;
-    expect(bundle.routes.length).toBe(3);
-    expect(bundle.patterns.length).toBe(6);
+    expect(bundle.routes.length).toBe(4);
+    expect(bundle.patterns.length).toBe(8);
 
     const versioned = await get(`/api/static?v=${bundle.version}`);
     expect(versioned.headers.get("Cache-Control")).toContain("immutable");
@@ -64,7 +64,7 @@ describe("api", () => {
     expect(health.ok).toBe(true);
     expect(health.mock).toBe(true);
     expect(health.vehicles).toBe(20);
-    expect(health.patterns).toBe(6);
+    expect(health.patterns).toBe(8);
   });
 
   it("returns JSON 404 for unknown api routes", async () => {

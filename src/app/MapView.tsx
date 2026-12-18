@@ -48,7 +48,7 @@ function setData(map: MlMap, id: string, data: GeoJSON.FeatureCollection) {
 }
 
 /** Add sources and layers. Runs on first load and again after every style swap. */
-function setupLayers(map: MlMap, dark: boolean, primary: string) {
+function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: string) {
   const casing = dark ? "#0b0f14" : "#ffffff";
   const empty = { type: "geojson" as const, data: EMPTY };
   for (const id of ["routes", "stops", "veh", "me"]) if (!map.getSource(id)) map.addSource(id, empty);
@@ -115,6 +115,30 @@ function setupLayers(map: MlMap, dark: boolean, primary: string) {
       "circle-color": primary,
       "circle-opacity": 0.28,
       "circle-stroke-color": primary,
+      "circle-stroke-width": 3,
+    },
+  });
+  add({
+    id: "stop-trip-from",
+    type: "circle",
+    source: "stops",
+    filter: ["==", ["get", "id"], ""],
+    paint: {
+      "circle-radius": 9,
+      "circle-color": primary,
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 3,
+    },
+  });
+  add({
+    id: "stop-trip-to",
+    type: "circle",
+    source: "stops",
+    filter: ["==", ["get", "id"], ""],
+    paint: {
+      "circle-radius": 9,
+      "circle-color": tertiary,
+      "circle-stroke-color": "#ffffff",
       "circle-stroke-width": 3,
     },
   });
@@ -200,6 +224,10 @@ function applyMapTheme(map: MlMap, dark: boolean, seed: string) {
   set("stops-hot", "circle-stroke-color", scheme.primary);
   set("stop-sel", "circle-color", scheme.primary);
   set("stop-sel", "circle-stroke-color", scheme.primary);
+  set("stop-trip-from", "circle-color", scheme.primary);
+  set("stop-trip-from", "circle-stroke-color", scheme.surface);
+  set("stop-trip-to", "circle-color", scheme.tertiary);
+  set("stop-trip-to", "circle-stroke-color", scheme.surface);
   set("veh-halo", "circle-color", scheme.primary);
   set("veh-halo", "circle-stroke-color", scheme.primary);
 }
@@ -218,8 +246,10 @@ export function MapView() {
   const showGarage = useStore((s) => s.showGarage);
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
+  const trip = useStore((s) => s.trip);
   const me = useStore((s) => s.me);
   const sheetPad = useStore((s) => s.sheetPad);
+  const topPad = useStore((s) => s.topPad);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
@@ -259,7 +289,8 @@ export function MapView() {
 
     const onStyle = () => {
       const seed = mapSeed();
-      setupLayers(map, currentStyleDark.current, buildScheme(seed, currentStyleDark.current).primary);
+      const scheme = buildScheme(seed, currentStyleDark.current);
+      setupLayers(map, currentStyleDark.current, scheme.primary, scheme.tertiary);
       applyMapTheme(map, currentStyleDark.current, seed);
       setStyleVersion((v) => v + 1);
     };
@@ -310,8 +341,8 @@ export function MapView() {
 
   /* ---- padding so framing accounts for the bottom sheet ---- */
   useEffect(() => {
-    mapRef.current?.setPadding({ top: 0, left: 0, right: 0, bottom: sheetPad });
-  }, [sheetPad]);
+    mapRef.current?.setPadding({ top: topPad, left: 0, right: 0, bottom: sheetPad });
+  }, [sheetPad, topPad]);
 
   /* ---- route lines and stops ---- */
   const vehicleRoute = vehicle?.r;
@@ -329,6 +360,16 @@ export function MapView() {
     if (!map || styleVersion === 0 || !map.getLayer("stop-sel")) return;
     map.setFilter("stop-sel", ["==", ["get", "id"], focus.stopId ?? ""]);
   }, [focus.stopId, styleVersion]);
+
+  const activeTrip = trip && trip.vehicleId === focus.vehicleId ? trip : null;
+  const tripFrom = activeTrip?.from ?? "";
+  const tripTo = activeTrip?.to ?? "";
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleVersion === 0) return;
+    if (map.getLayer("stop-trip-from")) map.setFilter("stop-trip-from", ["==", ["get", "id"], tripFrom]);
+    if (map.getLayer("stop-trip-to")) map.setFilter("stop-trip-to", ["==", ["get", "id"], tripTo]);
+  }, [tripFrom, tripTo, styleVersion]);
 
   /* ---- vehicles with smooth movement ---- */
   const ensureArrow = (map: MlMap, p: VehicleProps) => {
@@ -420,12 +461,13 @@ export function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !bundle || !index || styleVersion === 0) return;
+    const padKey = Math.round(topPad / 24);
     const key = focus.stopId
       ? `s:${focus.stopId}`
       : focus.lineId
         ? `l:${focus.lineId}`
         : focus.vehicleId
-          ? `v:${focus.vehicleId}`
+          ? `v:${focus.vehicleId}:${padKey}`
           : null;
     if (!key) {
       framedFor.current = null;
@@ -450,7 +492,7 @@ export function MapView() {
       framedFor.current = key;
       map.flyTo({ center: [vehicle.lon, vehicle.lat], zoom: Math.max(map.getZoom(), 15), essential: true });
     }
-  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, bundle, index, styleVersion]);
+  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, bundle, index, styleVersion, topPad]);
 
   /* ---- external camera requests (locate button) ---- */
   useEffect(() => {

@@ -29,7 +29,7 @@ export function VehicleScreen() {
   const { snapshot, index, bundle } = useData();
   const now = useNow();
   const follow = useStore((s) => s.follow);
-  const setFollow = useStore((s) => s.setFollow);
+  const startFollow = useStore((s) => s.startFollow);
 
   const v = snapshot?.vehicles.find((x) => x.id === id);
   if (!v || !index || !bundle) {
@@ -56,20 +56,29 @@ export function VehicleScreen() {
         backLabel={t("back")}
         leading={route && <LineBadge route={route} size="lg" />}
       />
+      <div className="px-4 pb-3">
+        <Button
+          variant="filled"
+          size="lg"
+          icon="nearMe"
+          aria-pressed={following}
+          className="w-full"
+          onClick={() => startFollow(v.id)}
+        >
+          {following ? t("following") : t("follow")}
+        </Button>
+      </div>
       <div className="flex gap-3 px-4 pb-3">
         <Stat label={t("speed")} value={v.spd == null ? "-" : String(Math.round(v.spd))} unit={v.spd == null ? undefined : t("km")} />
         <Stat label={t("lastUpdate")} value={fmtAge(age)} dim={age > 120} />
       </div>
-      <div className="flex flex-wrap gap-2 px-4 pb-2">
-        <Button variant={following ? "filled" : "tonal"} icon="nearMe" onClick={() => setFollow(following ? null : v.id)}>
-          {following ? t("following") : t("follow")}
-        </Button>
-        {route && (
-          <Button variant="outlined" icon="list" onClick={() => navigate(paths.line(route.id))}>
+      {route && (
+        <div className="px-2 pb-1">
+          <Button variant="text" icon="list" onClick={() => navigate(paths.line(route.id))}>
             {t("openLine")}
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2 px-4 pb-1 text-sm text-on-surface-variant">
         {v.w === 1 && <span className="rounded-full bg-surface-container-high px-3 py-1">&#9855; {t("wheelchair")}</span>}
         {v.b === 1 && <span className="rounded-full bg-surface-container-high px-3 py-1">{t("bikes")}</span>}

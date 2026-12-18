@@ -70,6 +70,16 @@ test("opens a vehicle from the stop board and shows speed and next stops", async
   await expect(page.getByText("Next stops")).toBeVisible();
   await page.getByRole("button", { name: "Follow" }).first().click();
   await expect(page.getByRole("button", { name: "Following" }).first()).toBeVisible();
+  await expect(page.getByText("Speed", { exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Show vehicle details" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Where do you board?" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search stops" })).toBeVisible();
+  await page.getByRole("list", { name: "Stops" }).getByRole("button").first().click();
+  await expect(page.getByText(/stops? away/)).toBeVisible();
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await page.getByRole("list", { name: "Stops" }).getByRole("button").first().click();
+  await expect(page.getByRole("heading", { name: /^To / })).toBeVisible();
+  await expect(page.getByText(/Board in|Board at|Get off/)).toBeVisible();
 });
 
 test("favorites persist and show up under Saved", async ({ page }) => {

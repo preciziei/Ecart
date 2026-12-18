@@ -10,6 +10,7 @@ import { RouteRow, ShapeRow, StopRow, StopTimeRow, TripRow, parseRows } from "..
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 const mk = (id: number, headsign: string, stops: string[]) => ({ id, headsign, stops }) as unknown as PatternInfo;
+const at = (id: string, name: string): StopInfo => ({ id, name, lat: 0, lon: 0 });
 
 describe("computeStopDest", () => {
   const stops: StopInfo[] = ["A", "B", "C"].map((n) => ({ id: n, name: `Stop ${n}`, lat: 0, lon: 0 }));
@@ -22,6 +23,64 @@ describe("computeStopDest", () => {
     expect(d.get("A")).toBe("Far");
     expect(d.get("B")).toBe("Far");
     expect(d.has("C")).toBe(false);
+  });
+
+  it("keeps a loop terminus on the way back and not on the way out", () => {
+    const d = computeStopDest(
+      [
+        at("canta", "Canta"),
+        at("out", "Unirii"),
+        at("east", "East"),
+        at("far", "Far"),
+        at("back", "Unirii"),
+        at("west", "West"),
+        at("quay", "Quay"),
+        at("docks", "Docks"),
+      ],
+      [
+        mk(0, "Canta", ["canta", "out", "east", "far", "back", "west", "canta"]),
+        mk(1, "Quay", ["out", "east", "far", "quay"]),
+        mk(2, "Docks", ["out", "east", "far", "docks"]),
+      ],
+      norm,
+    );
+    expect(d.get("out")).toBe("Far");
+    expect(d.get("back")).toBe("Canta");
+  });
+
+  it("uses the shared place past a street, matching next stops by name", () => {
+    const d = computeStopDest(
+      [
+        at("hub", "Hub"),
+        at("s1", "Str. Bacinschi"),
+        at("s2", "Str. Bacinschi"),
+        at("sq1", "Square"),
+        at("sq2", "Square"),
+        at("a", "Dest A"),
+        at("b", "Dest B"),
+      ],
+      [mk(0, "Dest A", ["hub", "s1", "sq1", "a"]), mk(1, "Dest B", ["hub", "s2", "sq2", "b"])],
+      norm,
+    );
+    expect(d.get("hub")).toBe("Square");
+  });
+
+  it("keeps the first street when the shared run never reaches a place", () => {
+    const d = computeStopDest(
+      [at("hub", "Hub"), at("s1", "Str. Alpha"), at("s2", "Str. Alpha"), at("t1", "Str. Beta"), at("t2", "Str. Beta"), at("a", "Dest A"), at("b", "Dest B")],
+      [mk(0, "Dest A", ["hub", "s1", "t1", "a"]), mk(1, "Dest B", ["hub", "s2", "t2", "b"])],
+      norm,
+    );
+    expect(d.get("hub")).toBe("Str. Alpha");
+  });
+
+  it("omits a label when departures split evenly", () => {
+    const d = computeStopDest(
+      [at("h", "Hub"), at("n", "North"), at("s", "South")],
+      [mk(0, "North", ["h", "n"]), mk(1, "South", ["h", "s"])],
+      norm,
+    );
+    expect(d.has("h")).toBe(false);
   });
 });
 
@@ -45,6 +104,16 @@ describe.skipIf(!have)("stop destination labels on real data", () => {
       const d = dest.get(s.id);
       if (d) expect(norm(d)).not.toBe(norm(s.name));
     }
+  });
+
+  it("labels the two Piața Unirii platforms Canta and Tg. Cucu", () => {
+    const labels = bundle.stops
+      .filter((s) => s.name === "Piața Unirii")
+      .map((s) => dest.get(s.id))
+      .sort();
+    expect(labels).toEqual(["Canta", "Tg. Cucu"]);
+    expect(dest.get("7")).toBe("Canta");
+    expect(dest.get("29")).toBe("Tg. Cucu");
   });
 
   it("gives same-named stops mostly differing labels", () => {

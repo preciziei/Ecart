@@ -155,6 +155,8 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
   const t = useT();
   const navigate = useNavigate();
   const { index, snapshot } = useData();
+  const showIdleLines = useStore((s) => s.showIdleLines);
+  const selected = useStore((s) => s.selected);
   const counts = new Map<string, number>();
   for (const v of snapshot?.vehicles ?? []) counts.set(v.r, (counts.get(v.r) ?? 0) + 1);
 
@@ -163,6 +165,7 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
     // Array.prototype.sort is stable: lines keep their numeric order inside each half.
     routes: (index?.routes ?? [])
       .filter((r) => routeKind(r) === k)
+      .filter((r) => showIdleLines || (counts.get(r.id) ?? 0) > 0 || selected.includes(r.id))
       .sort((a, b) => Number((counts.get(b.id) ?? 0) > 0) - Number((counts.get(a.id) ?? 0) > 0)),
   })).filter((g) => g.routes.length);
 

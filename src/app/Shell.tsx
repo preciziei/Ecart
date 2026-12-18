@@ -8,6 +8,7 @@ import { useBackHandler } from "./native/back";
 import { haptic } from "./native/haptics";
 import { useFocus } from "./routes";
 import { HomePanel, SearchPill, SelectedChips } from "./screens/Home";
+import { TripBar } from "./screens/Trip";
 import { LineScreen } from "./screens/Line";
 import { LinesScreen } from "./screens/Lines";
 import { NearbyScreen } from "./screens/Nearby";
@@ -18,7 +19,7 @@ import { SettingsScreen } from "./screens/Settings";
 import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
-import { Button, Fab, Snackbar, cx } from "./ui";
+import { Button, Fab, LineBadge, Snackbar, cx } from "./ui";
 import { fmtAge } from "./lib/format";
 
 const NAV: { to: string; icon: IconName; label: "map" | "lines" | "nearby" | "saved"; match: (p: string) => boolean }[] = [
@@ -87,12 +88,28 @@ function NavBar() {
 function NavRail() {
   const t = useT();
   const { pathname } = useLocation();
+  const focus = useFocus();
+  const { snapshot, index } = useData();
+  const setMenuHidden = useStore((s) => s.setMenuHidden);
+  const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
+  const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
   const items = [...NAV, { to: "/settings", icon: "settings" as IconName, label: "settings" as const, match: (p: string) => p.startsWith("/settings") }];
   return (
     <nav aria-label={t("menu")} className="z-30 flex w-20 shrink-0 flex-col items-center gap-3 bg-surface py-4">
-      <div className="mb-2 grid size-12 place-items-center rounded-2xl bg-primary text-on-primary" aria-hidden="true">
-        <Icon name="bus" />
-      </div>
+      {route ? (
+        <button
+          type="button"
+          aria-label={t("showDetails")}
+          onClick={() => setMenuHidden(false)}
+          className="state mb-2 grid h-12 min-w-12 place-items-center rounded-2xl px-1"
+        >
+          <LineBadge route={route} size="lg" />
+        </button>
+      ) : (
+        <div className="mb-2 grid size-12 place-items-center rounded-2xl bg-primary text-on-primary" aria-hidden="true">
+          <Icon name="bus" />
+        </div>
+      )}
       {items.map((n, i) => {
         const active = n.match(pathname);
         return (
@@ -279,7 +296,8 @@ function MapControls({ desktop }: { desktop: boolean }) {
   const me = useStore((s) => s.me);
   const locating = useStore((s) => s.locating);
   const follow = useStore((s) => s.follow);
-  const setFollow = useStore((s) => s.setFollow);
+  const startFollow = useStore((s) => s.startFollow);
+  const menuHidden = useStore((s) => s.menuHidden);
   const onLocate = () => {
     if (me) flyTo(me.lat, me.lon, 15.5);
     requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
@@ -307,13 +325,13 @@ function MapControls({ desktop }: { desktop: boolean }) {
           </button>
         </div>
       )}
-      {focus.vehicleId && (
+      {focus.vehicleId && (desktop || menuHidden) && (
         <Fab
-          small
+          extended
           icon="nearMe"
           label={follow === focus.vehicleId ? t("following") : t("follow")}
           active={follow === focus.vehicleId}
-          onClick={() => setFollow(follow === focus.vehicleId ? null : focus.vehicleId!)}
+          onClick={() => startFollow(focus.vehicleId!)}
         />
       )}
       <Fab icon="locate" label={t("locate")} onClick={onLocate} busy={locating} active={!!me} />
@@ -327,8 +345,7 @@ function useShortcuts() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const focus = useFocus();
-  const follow = useStore((s) => s.follow);
-  const setFollow = useStore((s) => s.setFollow);
+  const startFollow = useStore((s) => s.startFollow);
   const handler = useCallback(
     (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -343,12 +360,12 @@ function useShortcuts() {
         e.preventDefault();
         navigate("/search");
       } else if (e.key.toLowerCase() === "f" && focus.vehicleId) {
-        setFollow(follow === focus.vehicleId ? null : focus.vehicleId);
+        startFollow(focus.vehicleId);
       } else if (e.key.toLowerCase() === "l") {
         requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
       }
     },
-    [navigate, pathname, focus.vehicleId, follow, setFollow],
+    [navigate, pathname, focus.vehicleId, startFollow],
   );
   useEffect(() => {
     addEventListener("keydown", handler);
@@ -368,16 +385,30 @@ export function Shell() {
   const focus = useFocus();
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
+  const menuHidden = useStore((s) => s.menuHidden);
+  const setMenuHidden = useStore((s) => s.setMenuHidden);
+  const setTrip = useStore((s) => s.setTrip);
   useEffect(() => {
     if (follow && follow !== focus.vehicleId) setFollow(null);
   }, [follow, focus.vehicleId, setFollow]);
+  // A different vehicle (or none) starts with its menu open and no trip carried over.
+  useEffect(() => {
+    setMenuHidden(false);
+    setTrip(null);
+  }, [focus.vehicleId, setMenuHidden, setTrip]);
+  // Android back reopens the vehicle menu while it is hidden. The stop picker registers later and wins.
+  useBackHandler(() => {
+    if (!menuHidden) return false;
+    setMenuHidden(false);
+    return true;
+  });
 
   const isHome = pathname === "/";
 
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-surface">
       {desktop && <NavRail />}
-      {desktop && (
+      {desktop && !menuHidden && (
         <aside className="z-20 flex w-[400px] shrink-0 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1 my-3">
           <div key={pathname} className="fade-in scroll-thin min-h-0 flex-1 overflow-y-auto">
             <Content />
@@ -388,19 +419,24 @@ export function Shell() {
         <MapView />
         {!desktop && (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[calc(var(--safe-top)+12px)]">
-            <div className="pointer-events-auto">
-              <SearchPill />
-            </div>
-            <div className="pointer-events-auto">
-              <SelectedChips />
-            </div>
+            <div className="pointer-events-auto">{focus.vehicleId ? <TripBar /> : <SearchPill />}</div>
+            {!focus.vehicleId && (
+              <div className="pointer-events-auto">
+                <SelectedChips />
+              </div>
+            )}
             <div className="pointer-events-auto flex flex-col">
               <StatusBanner />
             </div>
           </div>
         )}
         {desktop && (
-          <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center">
+          <div className="pointer-events-none absolute top-4 right-20 left-4 z-10 flex flex-col items-center gap-2">
+            {focus.vehicleId && (
+              <div className="pointer-events-auto w-full max-w-[480px]">
+                <TripBar />
+              </div>
+            )}
             <div className="pointer-events-auto">
               <StatusBanner />
             </div>
@@ -409,7 +445,7 @@ export function Shell() {
         <MapControls desktop={desktop} />
         <LoadingOverlay />
       </main>
-      {!desktop && !isHome && (
+      {!desktop && !isHome && !menuHidden && (
         <BottomSheet resetKey={pathname} onDismiss={() => navigate("/")}>
           <div key={pathname} className="fade-in">
             <Content />

@@ -37,9 +37,9 @@ const rows = (now: number) => parseRows(VehicleRow, mockVehicles(now), "vehicles
 describe("static bundle", () => {
   it("builds patterns with monotonic stop distances and decodable shapes", () => {
     const { bundle, tripPattern } = build();
-    expect(bundle.routes.map((r) => r.short)).toEqual(["1", "28", "50"]);
-    expect(bundle.patterns).toHaveLength(6);
-    expect(Object.keys(tripPattern)).toHaveLength(6);
+    expect(bundle.routes.map((r) => r.short)).toEqual(["1", "9", "28", "50"]);
+    expect(bundle.patterns).toHaveLength(8);
+    expect(Object.keys(tripPattern)).toHaveLength(8);
     for (const p of bundle.patterns) {
       expect(p.stops.length).toBe(p.stopDist.length);
       for (let i = 1; i < p.stopDist.length; i++) expect(p.stopDist[i]).toBeGreaterThanOrEqual(p.stopDist[i - 1]);

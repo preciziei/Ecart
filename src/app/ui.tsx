@@ -103,6 +103,7 @@ export function Fab({
   active,
   small,
   busy,
+  extended,
 }: {
   icon: IconName;
   label: string;
@@ -110,6 +111,8 @@ export function Fab({
   active?: boolean;
   small?: boolean;
   busy?: boolean;
+  /** Icon plus a text label, for the primary map action. */
+  extended?: boolean;
 }) {
   return (
     <button
@@ -119,13 +122,14 @@ export function Fab({
       aria-pressed={active}
       onClick={onClick}
       className={cx(
-        "state grid place-items-center rounded-2xl shadow-elev3",
-        small ? "size-12" : "size-14",
+        "state place-items-center rounded-2xl shadow-elev3",
+        extended ? "flex h-14 gap-2 px-5" : cx("grid", small ? "size-12" : "size-14"),
         active ? "bg-primary text-on-primary" : "bg-primary-container text-on-primary-container",
         busy && "pulse",
       )}
     >
       <Icon name={icon} size={24} />
+      {extended && <span className="pr-1 text-sm font-medium">{label}</span>}
     </button>
   );
 }
@@ -133,12 +137,14 @@ export function Fab({
 export function Button({
   variant = "filled",
   icon,
+  size = "md",
   children,
   className,
   ...rest
 }: {
   variant?: "filled" | "tonal" | "outlined" | "text";
   icon?: IconName;
+  size?: "md" | "lg";
   children: ReactNode;
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const styles = {
@@ -151,14 +157,15 @@ export function Button({
     <button
       type="button"
       className={cx(
-        "state inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium disabled:opacity-40",
+        "state inline-flex items-center justify-center gap-2 rounded-full font-medium disabled:opacity-40",
+        size === "lg" ? "h-14 px-6 text-base" : "h-10 px-5 text-sm",
         variant === "text" && "px-3",
         styles[variant],
         className,
       )}
       {...rest}
     >
-      {icon && <Icon name={icon} size={18} />}
+      {icon && <Icon name={icon} size={size === "lg" ? 22 : 18} />}
       {children}
     </button>
   );
