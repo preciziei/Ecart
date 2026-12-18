@@ -18,6 +18,7 @@ import {
 } from "./map-data";
 import { paths, useFocus } from "./routes";
 import { useStore } from "./store";
+import { buildScheme, type Role } from "./theme";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -26,8 +27,13 @@ const STYLE_LIGHT = "https://tiles.openfreemap.org/styles/positron";
 const STYLE_DARK = "https://tiles.openfreemap.org/styles/dark";
 const TWEEN_MS = 3000;
 
-const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Seed the map should paint with. Material You wins when it is on and Android has reported a color. */
+function mapSeed(): string {
+  const s = useStore.getState();
+  return s.dynamicColor && s.systemAccent ? s.systemAccent : s.seed;
+}
 
 interface Anim {
   from: [number, number];
@@ -41,7 +47,7 @@ function setData(map: MlMap, id: string, data: GeoJSON.FeatureCollection) {
 }
 
 /** Add sources and layers. Runs on first load and again after every style swap. */
-function setupLayers(map: MlMap, dark: boolean) {
+function setupLayers(map: MlMap, dark: boolean, primary: string) {
   const casing = dark ? "#0b0f14" : "#ffffff";
   const empty = { type: "geojson" as const, data: EMPTY };
   for (const id of ["routes", "stops", "veh", "me"]) if (!map.getSource(id)) map.addSource(id, empty);
@@ -94,7 +100,7 @@ function setupLayers(map: MlMap, dark: boolean) {
     paint: {
       "circle-radius": zoomR(3.5, 6),
       "circle-color": dark ? "#2b3138" : "#ffffff",
-      "circle-stroke-color": cssVar("--md-primary") || "#1565c0",
+      "circle-stroke-color": primary,
       "circle-stroke-width": 2,
     },
   });
@@ -105,9 +111,9 @@ function setupLayers(map: MlMap, dark: boolean) {
     filter: ["==", ["get", "id"], ""],
     paint: {
       "circle-radius": 11,
-      "circle-color": cssVar("--md-primary") || "#1565c0",
+      "circle-color": primary,
       "circle-opacity": 0.28,
-      "circle-stroke-color": cssVar("--md-primary") || "#1565c0",
+      "circle-stroke-color": primary,
       "circle-stroke-width": 3,
     },
   });
@@ -118,9 +124,9 @@ function setupLayers(map: MlMap, dark: boolean) {
     filter: ["==", ["get", "sel"], 1],
     paint: {
       "circle-radius": 25,
-      "circle-color": cssVar("--md-primary") || "#1565c0",
+      "circle-color": primary,
       "circle-opacity": 0.28,
-      "circle-stroke-color": cssVar("--md-primary") || "#1565c0",
+      "circle-stroke-color": primary,
       "circle-stroke-width": 2,
     },
   });
@@ -177,8 +183,9 @@ function setupLayers(map: MlMap, dark: boolean) {
   });
 }
 
-/** Soften the basemap with the Material You palette. Missing layer ids are skipped. */
-function tintBasemap(map: MlMap, dark: boolean) {
+/** Paint water, land, and the accent rings from the scheme. CSS variables update too late to read here. */
+function applyMapTheme(map: MlMap, dark: boolean, seed: string) {
+  const scheme: Record<Role, string> = buildScheme(seed, dark);
   const set = (layer: string, prop: string, value: string | number) => {
     try {
       if (map.getLayer(layer)) map.setPaintProperty(layer, prop as never, value as never);
@@ -186,13 +193,14 @@ function tintBasemap(map: MlMap, dark: boolean) {
       /* style variant without this layer */
     }
   };
-  const water = cssVar("--md-primary-container");
-  const bg = cssVar("--md-surface-container-low");
-  if (water) {
-    set("water", "fill-color", water);
-    set("water", "fill-opacity", dark ? 0.35 : 0.55);
-  }
-  if (bg) set("background", "background-color", bg);
+  set("water", "fill-color", scheme.primaryContainer);
+  set("water", "fill-opacity", dark ? 0.35 : 0.55);
+  set("background", "background-color", scheme.surfaceContainerLow);
+  set("stops-hot", "circle-stroke-color", scheme.primary);
+  set("stop-sel", "circle-color", scheme.primary);
+  set("stop-sel", "circle-stroke-color", scheme.primary);
+  set("veh-halo", "circle-color", scheme.primary);
+  set("veh-halo", "circle-stroke-color", scheme.primary);
 }
 
 export function MapView() {
@@ -203,6 +211,9 @@ export function MapView() {
   const selected = useStore((s) => s.selected);
   const dark = useStore((s) => s.dark);
   const seed = useStore((s) => s.seed);
+  const dynamicColor = useStore((s) => s.dynamicColor);
+  const systemAccent = useStore((s) => s.systemAccent);
+  const accent = dynamicColor && systemAccent ? systemAccent : seed;
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
   const me = useStore((s) => s.me);
@@ -245,8 +256,9 @@ export function MapView() {
     map.on("error", (e) => console.warn("map error", e.error?.message ?? e));
 
     const onStyle = () => {
-      setupLayers(map, currentStyleDark.current);
-      tintBasemap(map, currentStyleDark.current);
+      const seed = mapSeed();
+      setupLayers(map, currentStyleDark.current, buildScheme(seed, currentStyleDark.current).primary);
+      applyMapTheme(map, currentStyleDark.current, seed);
       setStyleVersion((v) => v + 1);
     };
     map.on("style.load", onStyle);
@@ -290,9 +302,9 @@ export function MapView() {
       currentStyleDark.current = dark;
       map.setStyle(dark ? STYLE_DARK : STYLE_LIGHT);
     } else {
-      tintBasemap(map, dark);
+      applyMapTheme(map, dark, accent);
     }
-  }, [dark, seed, styleVersion]);
+  }, [dark, accent, styleVersion]);
 
   /* ---- padding so framing accounts for the bottom sheet ---- */
   useEffect(() => {
