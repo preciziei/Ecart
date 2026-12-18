@@ -32,6 +32,7 @@ export function StopScreen() {
   const favorite = useStore((s) => s.favorites.includes(id));
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const pushRecent = useStore((s) => s.pushRecent);
+  const showIdleLines = useStore((s) => s.showIdleLines);
 
   useEffect(() => {
     if (stop) pushRecent(id);
@@ -52,7 +53,7 @@ export function StopScreen() {
   }
   const routes = [...(index?.stopRoutes.get(id) ?? [])]
     .map((rid) => index!.routesById.get(rid)!)
-    .filter(Boolean)
+    .filter((r) => r && (showIdleLines || inService.has(r.id)))
     .sort((a, b) => {
       const idle = Number(!inService.has(a.id)) - Number(!inService.has(b.id));
       return idle || a.short.localeCompare(b.short, "en", { numeric: true });

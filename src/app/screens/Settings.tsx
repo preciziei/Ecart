@@ -202,8 +202,6 @@ export function SettingsScreen() {
 
       <SectionTitle>{t("map")}</SectionTitle>
       <Switch checked={showGarage} onChange={setShowGarage} label={t("showGarage")} />
-
-      <SectionTitle>{t("lines")}</SectionTitle>
       <Switch checked={showIdleLines} onChange={setShowIdleLines} label={t("showIdleLines")} />
 
       {available && !isNative && (
