@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { Geolocation } from "@capacitor/geolocation";
 import { haptic } from "./native/haptics";
 import { isNative } from "./platform";
+import type { Detent } from "./sheet";
 import { DEFAULT_SEED, type ThemeMode } from "./theme";
 
 export type Lang = "ro" | "en";
@@ -53,6 +54,8 @@ interface State {
   dynamicMapColor: boolean;
   /** Recolor the app and map from the open line. On by default. */
   dynamicLineColor: boolean;
+  /** Frame a line, stop, vehicle, station, or the whole city when the menus close. On by default. */
+  autoPan: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -77,6 +80,7 @@ interface State {
   setShowIdleLines: (b: boolean) => void;
   setDynamicMapColor: (b: boolean) => void;
   setDynamicLineColor: (b: boolean) => void;
+  setAutoPan: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -86,6 +90,11 @@ interface State {
   follow: string | null;
   /** The vehicle sheet is closed while following, until the line badge opens it again. */
   menuHidden: boolean;
+  /**
+   * Phone sheet detent. Collapsed is the handle only.
+   * On desktop, collapsed hides the side panel; half and expanded both show it.
+   */
+  panel: Detent;
   /** Live theme override while a vehicle or line is open. Not persisted. */
   trackAccent: string | null;
   /** Station whose stops are shown ungrouped on the map. Cleared when the tab changes. */
@@ -97,6 +106,8 @@ interface State {
   locError: boolean;
   /** Pixels of the map covered from the bottom by the sheet, the nav bar, and the safe area. */
   sheetPad: number;
+  /** The phone sheet is following a finger, so the locate button should not ease. */
+  sheetDragging: boolean;
   /** Pixels of the map covered from the top by the search bar, trip bar, or status. */
   topPad: number;
   setDark: (d: boolean) => void;
@@ -105,11 +116,13 @@ interface State {
   /** Follow this vehicle and close its menu. */
   startFollow: (id: string) => void;
   setMenuHidden: (b: boolean) => void;
+  setPanel: (d: Detent) => void;
   setTrip: (trip: Trip | null) => void;
   setMe: (me: Me | null) => void;
   setLocating: (b: boolean) => void;
   setLocError: (b: boolean) => void;
   setSheetPad: (px: number) => void;
+  setSheetDragging: (b: boolean) => void;
   setTopPad: (px: number) => void;
 }
 
@@ -135,6 +148,7 @@ export const useStore = create<State>()(
       showIdleLines: false,
       dynamicMapColor: true,
       dynamicLineColor: true,
+      autoPan: true,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -178,12 +192,14 @@ export const useStore = create<State>()(
       setShowIdleLines: (showIdleLines) => set({ showIdleLines }),
       setDynamicMapColor: (dynamicMapColor) => set({ dynamicMapColor }),
       setDynamicLineColor: (dynamicLineColor) => set({ dynamicLineColor }),
+      setAutoPan: (autoPan) => set({ autoPan }),
 
       dark: false,
       systemAccent: null,
       setSystemAccent: (systemAccent) => set({ systemAccent }),
       follow: null,
       menuHidden: false,
+      panel: "half",
       trackAccent: null,
       openStation: null,
       setOpenStation: (openStation) => set({ openStation }),
@@ -192,6 +208,7 @@ export const useStore = create<State>()(
       locating: false,
       locError: false,
       sheetPad: 0,
+      sheetDragging: false,
       topPad: 0,
       setDark: (dark) => set({ dark }),
       setFollow: (follow) => set({ follow }),
@@ -201,11 +218,13 @@ export const useStore = create<State>()(
         set({ follow: id, menuHidden: true });
       },
       setMenuHidden: (menuHidden) => set({ menuHidden }),
+      setPanel: (panel) => set({ panel }),
       setTrip: (trip) => set({ trip }),
       setMe: (me) => set({ me }),
       setLocating: (locating) => set({ locating }),
       setLocError: (locError) => set({ locError }),
-      setSheetPad: (sheetPad) => set({ sheetPad }),
+      setSheetPad: (sheetPad) => set((s) => (s.sheetPad === sheetPad ? s : { sheetPad })),
+      setSheetDragging: (sheetDragging) => set({ sheetDragging }),
       setTopPad: (topPad) => set({ topPad }),
     }),
     {
@@ -229,6 +248,7 @@ export const useStore = create<State>()(
         showIdleLines: s.showIdleLines,
         dynamicMapColor: s.dynamicMapColor,
         dynamicLineColor: s.dynamicLineColor,
+        autoPan: s.autoPan,
       }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },

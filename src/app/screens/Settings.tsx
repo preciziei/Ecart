@@ -117,6 +117,8 @@ export function SettingsScreen() {
   const setShowUnknown = useStore((s) => s.setShowUnknown);
   const showIdleLines = useStore((s) => s.showIdleLines);
   const setShowIdleLines = useStore((s) => s.setShowIdleLines);
+  const autoPan = useStore((s) => s.autoPan);
+  const setAutoPan = useStore((s) => s.setAutoPan);
   const dynamicMapColor = useStore((s) => s.dynamicMapColor);
   const setDynamicMapColor = useStore((s) => s.setDynamicMapColor);
   const dynamicLineColor = useStore((s) => s.dynamicLineColor);
@@ -207,6 +209,7 @@ export function SettingsScreen() {
       </div>
 
       <SectionTitle>{t("map")}</SectionTitle>
+      <Switch checked={autoPan} onChange={setAutoPan} label={t("autoPan")} />
       <Switch checked={dynamicLineColor} onChange={setDynamicLineColor} label={t("dynamicLineColor")} />
       <Switch checked={dynamicMapColor} onChange={setDynamicMapColor} label={t("dynamicMapColor")} />
       <Switch checked={showGarage} onChange={setShowGarage} label={t("showGarage")} />

@@ -20,7 +20,14 @@ export function SearchPill() {
         <Icon name="search" />
         <span className="truncate text-base">{t("searchPlaceholder")}</span>
       </button>
-      <IconButton icon="settings" label={t("settings")} onClick={() => navigate("/settings")} />
+      <IconButton
+        icon="settings"
+        label={t("settings")}
+        onClick={() => {
+          useStore.getState().setPanel("expanded");
+          navigate("/settings");
+        }}
+      />
     </div>
   );
 }

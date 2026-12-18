@@ -61,14 +61,15 @@ export function StopScreen() {
       return idle || a.short.localeCompare(b.short, "en", { numeric: true });
     });
   const groups = groupByRoute(arrivals);
+  const dest = index?.stopDest.get(id);
   const stationId = index?.stationOfStop.get(id);
   const siblings = (stationId ? index?.stationsById.get(stationId)?.stops ?? [] : []).filter((sid) => sid !== id);
 
   return (
     <div>
       <PanelHeader
-        title={stop ? <StopTitle id={id} name={stop.name} /> : "..."}
-        subtitle={t("stop")}
+        title={stop?.name ?? "..."}
+        subtitle={dest ? t("toDest", { x: dest }) : undefined}
         onBack={back}
         backLabel={t("back")}
         actions={

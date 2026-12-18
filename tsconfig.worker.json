@@ -16,5 +16,5 @@
     "allowImportingTsExtensions": true
   },
   "include": ["worker-configuration.d.ts", "src/worker", "src/shared", "src/app/photos.ts", "src/app/lib/format.ts", "test/**/*.ts"],
-  "exclude": ["test/unit/map-data.test.ts"]
+  "exclude": ["test/unit/map-data.test.ts", "test/unit/sheet.test.ts"]
 }

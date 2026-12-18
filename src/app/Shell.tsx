@@ -20,8 +20,29 @@ import { SettingsScreen } from "./screens/Settings";
 import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
-import { Button, Fab, LineBadge, Snackbar, cx } from "./ui";
+import { COLLAPSED_PX, detentVisible, settleSheet, sheetDetents, type Detent } from "./sheet";
+import { Button, Fab, IconButton, LineBadge, Snackbar, cx } from "./ui";
 import { fmtAge, hexToCss, onColor } from "./lib/format";
+
+const DETAIL = /^\/(line|stop|vehicle|settings)(\/|$)/;
+const SHEET_EASE = "transform 0.28s cubic-bezier(0.2, 0, 0, 1)";
+
+/** Active tab toggles the menu. On desktop, any other rail item reopens a closed panel. */
+function onNavClick(e: { preventDefault: () => void }, active: boolean, desktop: boolean) {
+  const { panel, setPanel } = useStore.getState();
+  if (active) {
+    e.preventDefault();
+    setPanel(panel === "collapsed" ? "half" : "collapsed");
+    return;
+  }
+  if (desktop && panel === "collapsed") setPanel("half");
+}
+
+function showVehicleMenu() {
+  const { setMenuHidden, setPanel } = useStore.getState();
+  setMenuHidden(false);
+  setPanel("expanded");
+}
 
 type NavLabel = "vehicles" | "lines" | "stations" | "saved";
 const NAV: { to: string; icon: IconName; label: NavLabel; match: (p: string) => boolean }[] = [
@@ -119,7 +140,6 @@ function NavBar() {
   const focus = useFocus();
   const { snapshot, index } = useData();
   const menuHidden = useStore((s) => s.menuHidden);
-  const setMenuHidden = useStore((s) => s.setMenuHidden);
   const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
   const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
   // The sheet is hidden for a followed vehicle. The circle brings it back.
@@ -144,6 +164,7 @@ function NavBar() {
         key={n.to}
         to={n.to}
         aria-current={active ? "page" : undefined}
+        onClick={(e) => onNavClick(e, active, false)}
         className="flex min-w-0 flex-1 flex-col items-center gap-1 text-xs font-medium text-on-surface-variant"
       >
         <span
@@ -176,7 +197,7 @@ function NavBar() {
               aria-label={t("showDetails")}
               aria-hidden={!open}
               tabIndex={open ? 0 : -1}
-              onClick={() => setMenuHidden(false)}
+              onClick={showVehicleMenu}
               className="state grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold leading-none tabular-nums"
               style={{
                 background: hexToCss(badgeRoute.color),
@@ -202,7 +223,6 @@ function NavRail() {
   const focus = useFocus();
   const { snapshot, index } = useData();
   const menuHidden = useStore((s) => s.menuHidden);
-  const setMenuHidden = useStore((s) => s.setMenuHidden);
   const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
   const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
   const items = [...NAV, { to: "/settings", icon: "settings" as IconName, label: "settings" as const, match: (p: string) => p.startsWith("/settings") }];
@@ -212,7 +232,7 @@ function NavRail() {
         <button
           type="button"
           aria-label={t("showDetails")}
-          onClick={() => setMenuHidden(false)}
+          onClick={showVehicleMenu}
           className="state mb-2 grid h-12 min-w-12 place-items-center rounded-2xl px-1"
         >
           <LineBadge route={route} size="lg" />
@@ -229,6 +249,7 @@ function NavRail() {
             key={n.to}
             to={n.to}
             aria-current={active ? "page" : undefined}
+            onClick={(e) => onNavClick(e, active, true)}
             className={cx("flex w-full flex-col items-center gap-1 text-xs font-medium text-on-surface-variant", i === items.length - 1 && "mt-auto")}
           >
             <span
@@ -247,100 +268,265 @@ function NavRail() {
   );
 }
 
+/** Resolved pixel height of a `env()` custom property. */
+function useInset(variable: "--safe-top" | "--safe-bottom") {
+  const [px, setPx] = useState(0);
+  useLayoutEffect(() => {
+    const el = document.createElement("div");
+    el.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;height:0";
+    el.style.height = `var(${variable})`;
+    document.documentElement.appendChild(el);
+    const read = () => setPx(el.getBoundingClientRect().height);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    addEventListener("resize", read);
+    return () => {
+      ro.disconnect();
+      removeEventListener("resize", read);
+      el.remove();
+    };
+  }, [variable]);
+  return px;
+}
+
 /* ---------- bottom sheet (phones) ---------- */
 
-type Snap = 0 | 1 | 2;
+const DETENT_VALUE: Record<Detent, number> = { collapsed: 0, half: 1, expanded: 2 };
 
-function BottomSheet({ children, resetKey, onDismiss }: { children: ReactNode; resetKey: string; onDismiss: () => void }) {
+type Drag = {
+  pointerId: number;
+  startY: number;
+  startVisible: number;
+  lastY: number;
+  lastT: number;
+  v: number;
+  visible: number;
+  dragging: boolean;
+};
+
+function resist(next: number, min: number, max: number) {
+  if (next < min) return min - (min - next) * 0.2;
+  if (next > max) return max + (next - max) * 0.2;
+  return next;
+}
+
+function BottomSheet({ children }: { children: ReactNode }) {
   const t = useT();
+  const panel = useStore((s) => s.panel);
+  const setPanel = useStore((s) => s.setPanel);
   const setSheetPad = useStore((s) => s.setSheetPad);
-  const sheetRef = useCover<HTMLElement>("bottom", setSheetPad);
-  const [snap, setSnap] = useState<Snap>(1);
-  const [vh, setVh] = useState(() => window.innerHeight);
-  const [dragH, setDragH] = useState<number | null>(null);
-  const drag = useRef<{ startY: number; startH: number; lastY: number; lastT: number; v: number } | null>(null);
+  const setSheetDragging = useStore((s) => s.setSheetDragging);
+  const box = useVisualViewport();
+  const safeTop = useInset("--safe-top");
+  const safeBottom = useInset("--safe-bottom");
+  const sheetRef = useRef<HTMLElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const suppressClick = useRef(false);
+  const [dragging, setDragging] = useState(false);
 
-  useEffect(() => {
-    const on = () => setVh(window.innerHeight);
-    addEventListener("resize", on);
-    return () => removeEventListener("resize", on);
-  }, []);
-  useEffect(() => setSnap(1), [resetKey]);
-  // Android back: first collapse a fully expanded sheet.
+  const navTop = box.inner - NAV_H - safeBottom;
+  const sheetBottomY = Math.min(box.top + box.height, navTop);
+  const sheetTopLimit = box.top + (box.top > 1 ? 0 : safeTop);
+  const slot = Math.max(COLLAPSED_PX, Math.round(sheetBottomY - sheetTopLimit));
+  const bottomOffset = Math.round(box.inner - sheetBottomY);
+  const slotRef = useRef(slot);
+  const bottomRef = useRef(bottomOffset);
+  const panelRef = useRef(panel);
+  const padRaf = useRef(0);
+  const pendingVisible = useRef(0);
+  slotRef.current = slot;
+  bottomRef.current = bottomOffset;
+  panelRef.current = panel;
+
+  const paint = (visible: number, animate: boolean) => {
+    const el = sheetRef.current;
+    if (!el) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.style.transition = animate && !reduce ? SHEET_EASE : "none";
+    el.style.transform = `translateY(${Math.max(0, slotRef.current - visible)}px)`;
+  };
+  const publishNow = (visible: number) => {
+    pendingVisible.current = visible;
+    if (padRaf.current) cancelAnimationFrame(padRaf.current);
+    padRaf.current = 0;
+    setSheetPad(Math.round(bottomRef.current + visible));
+  };
+  const publish = (visible: number) => {
+    pendingVisible.current = visible;
+    if (padRaf.current) return;
+    padRaf.current = requestAnimationFrame(() => {
+      padRaf.current = 0;
+      setSheetPad(Math.round(bottomRef.current + pendingVisible.current));
+    });
+  };
+
+  useLayoutEffect(() => {
+    if (drag.current?.dragging) return;
+    const visible = detentVisible(panel, slot);
+    paint(visible, true);
+    publishNow(visible);
+  }, [panel, slot, bottomOffset, setSheetPad]);
+
+  useEffect(
+    () => () => {
+      if (padRaf.current) cancelAnimationFrame(padRaf.current);
+      useStore.getState().setSheetDragging(false);
+    },
+    [],
+  );
+
+  // Android back steps expanded to half, then half to the handle, then leaves the screen.
   useBackHandler(() => {
-    if (snap !== 2) return false;
-    setSnap(1);
-    return true;
+    if (panel === "expanded") {
+      setPanel("half");
+      return true;
+    }
+    if (panel === "half") {
+      setPanel("collapsed");
+      return true;
+    }
+    return false;
   });
 
-  const avail = vh - NAV_H;
-  const heights: Record<Snap, number> = {
-    0: Math.min(200, Math.round(avail * 0.3)),
-    1: Math.round(avail * 0.55),
-    2: avail - 16,
-  };
-  const h = dragH ?? heights[snap];
-
-  const onDown = (e: React.PointerEvent) => {
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { startY: e.clientY, startH: heights[snap], lastY: e.clientY, lastT: e.timeStamp, v: 0 };
-    setDragH(heights[snap]);
-  };
-  const onMove = (e: React.PointerEvent) => {
+  const move = (e: React.PointerEvent) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d || !d.dragging || d.pointerId !== e.pointerId) return;
     const dt = Math.max(1, e.timeStamp - d.lastT);
-    d.v = (d.lastY - e.clientY) / dt; // px per ms, positive = moving up
+    d.v = (d.lastY - e.clientY) / dt;
     d.lastY = e.clientY;
     d.lastT = e.timeStamp;
-    setDragH(Math.max(60, Math.min(heights[2], d.startH + (d.startY - e.clientY))));
+    const raw = d.startVisible + (d.startY - e.clientY);
+    const detents = sheetDetents(slotRef.current);
+    d.visible = resist(raw, detents.collapsed, detents.expanded);
+    paint(d.visible, false);
+    publish(d.visible);
   };
-  const onUp = () => {
+
+  const finish = (e: React.PointerEvent) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d || d.pointerId !== e.pointerId) return;
     drag.current = null;
-    const cur = dragH ?? heights[snap];
-    const projected = cur + d.v * 180;
-    setDragH(null);
-    if (projected < heights[0] * 0.55) return onDismiss();
-    const order: Snap[] = [0, 1, 2];
-    const best = order.reduce((a, b) => (Math.abs(heights[b] - projected) < Math.abs(heights[a] - projected) ? b : a));
-    if (best !== snap) haptic();
-    setSnap(best);
+    if (!d.dragging) return;
+    if (Math.abs(d.visible - d.startVisible) > 4) suppressClick.current = true;
+    setDragging(false);
+    setSheetDragging(false);
+    const next = settleSheet(d.visible, d.v, sheetDetents(slotRef.current));
+    const visible = detentVisible(next, slotRef.current);
+    paint(visible, true);
+    publishNow(visible);
+    if (next !== panelRef.current) haptic();
+    setPanel(next);
   };
+
+  const onHandleDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const visible = detentVisible(panelRef.current, slotRef.current);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    drag.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startVisible: visible,
+      lastY: e.clientY,
+      lastT: e.timeStamp,
+      v: 0,
+      visible,
+      dragging: true,
+    };
+    setDragging(true);
+    setSheetDragging(true);
+    paint(visible, false);
+  };
+
+  const onBodyDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("input, textarea")) return;
+    const visible = detentVisible(panelRef.current, slotRef.current);
+    drag.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startVisible: visible,
+      lastY: e.clientY,
+      lastT: e.timeStamp,
+      v: 0,
+      visible,
+      dragging: false,
+    };
+  };
+
+  const onBodyMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (d.dragging) return move(e);
+    const dy = e.clientY - d.startY;
+    if (Math.abs(dy) < 8) return;
+    const atTop = (scrollerRef.current?.scrollTop ?? 0) <= 0;
+    const expanded = panelRef.current === "expanded";
+    const canDrag = (dy > 0 && atTop) || (dy < 0 && !expanded);
+    if (!canDrag) {
+      drag.current = null;
+      return;
+    }
+    d.dragging = true;
+    d.startY = e.clientY;
+    d.lastY = e.clientY;
+    d.lastT = e.timeStamp;
+    d.v = 0;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+    setDragging(true);
+    setSheetDragging(true);
+  };
+
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowUp") setSnap((s) => Math.min(2, s + 1) as Snap);
-    if (e.key === "ArrowDown") setSnap((s) => Math.max(0, s - 1) as Snap);
+    if (e.key === "ArrowUp") setPanel(panel === "collapsed" ? "half" : "expanded");
+    if (e.key === "ArrowDown") setPanel(panel === "expanded" ? "half" : "collapsed");
   };
+
+  const scrollable = panel === "expanded" && !dragging;
 
   return (
     <section
       ref={sheetRef}
       aria-label={t("menu")}
       className="fixed inset-x-0 z-20 flex flex-col overflow-hidden rounded-t-[28px] bg-surface-container-low shadow-elev3"
-      style={{
-        bottom: `calc(${NAV_H}px + var(--safe-bottom))`,
-        height: h,
-        transition: dragH === null ? "height 0.28s cubic-bezier(0.2, 0, 0, 1)" : "none",
+      style={{ bottom: bottomOffset, height: slot, touchAction: "none" }}
+      onClickCapture={(e) => {
+        if (!suppressClick.current) return;
+        suppressClick.current = false;
+        e.preventDefault();
+        e.stopPropagation();
       }}
     >
       <div
         role="slider"
         tabIndex={0}
-        aria-label="Sheet height"
+        aria-label={t("sheetHeight")}
         aria-valuemin={0}
         aria-valuemax={2}
-        aria-valuenow={snap}
+        aria-valuenow={DETENT_VALUE[panel]}
         onKeyDown={onKey}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        className="flex h-8 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+        onPointerDown={onHandleDown}
+        onPointerMove={move}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        className="flex h-12 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
       >
         <span className="h-1 w-8 rounded-full bg-outline" />
       </div>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">{children}</div>
+      <div
+        ref={scrollerRef}
+        inert={panel === "collapsed"}
+        onPointerDown={onBodyDown}
+        onPointerMove={onBodyMove}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        className="scroll-thin min-h-0 flex-1 overscroll-contain pb-4"
+        style={{ overflowY: scrollable ? "auto" : "hidden", touchAction: scrollable ? "pan-y" : "none" }}
+      >
+        {children}
+      </div>
     </section>
   );
 }
@@ -433,12 +619,13 @@ function MapControls({ desktop }: { desktop: boolean }) {
     requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
   };
   const sheetPad = useStore((s) => s.sheetPad);
-  // On phones the buttons ride just above the bottom sheet (or the nav bar when no sheet is open).
-  const bottom = `calc(${Math.max(sheetPad, NAV_H)}px + var(--safe-bottom) + 16px)`;
+  const sheetDragging = useStore((s) => s.sheetDragging);
+  // sheetPad already includes the nav and the gesture inset.
+  const bottom = `calc(${sheetPad}px + 16px)`;
   return (
     <div
       className={cx("absolute right-3 z-10 flex flex-col items-end gap-3", desktop && "top-4")}
-      style={desktop ? undefined : { bottom, transition: "bottom 0.28s cubic-bezier(0.2, 0, 0, 1)" }}
+      style={desktop ? undefined : { bottom, transition: sheetDragging ? "none" : "bottom 0.28s cubic-bezier(0.2, 0, 0, 1)" }}
     >
       {desktop && (
         <div className="flex flex-col overflow-hidden rounded-2xl bg-surface-container-high shadow-elev2">
@@ -462,7 +649,7 @@ function MapControls({ desktop }: { desktop: boolean }) {
 
 /* ---------- keyboard shortcuts ---------- */
 
-function useShortcuts() {
+function useShortcuts(desktop: boolean) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const focus = useFocus();
@@ -472,8 +659,24 @@ function useShortcuts() {
       const el = e.target as HTMLElement;
       const typing = el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable;
       if (e.key === "Escape") {
-        if (typing) el.blur();
-        else if (pathname !== "/") navigate("/");
+        if (typing) {
+          el.blur();
+          return;
+        }
+        const { panel, setPanel } = useStore.getState();
+        if (desktop) {
+          if (panel !== "collapsed") {
+            setPanel("collapsed");
+            return;
+          }
+        } else if (panel === "expanded") {
+          setPanel("half");
+          return;
+        } else if (panel === "half") {
+          setPanel("collapsed");
+          return;
+        }
+        if (pathname !== "/") navigate("/");
         return;
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -486,7 +689,7 @@ function useShortcuts() {
         requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
       }
     },
-    [navigate, pathname, focus.vehicleId, startFollow],
+    [desktop, navigate, pathname, focus.vehicleId, startFollow],
   );
   useEffect(() => {
     addEventListener("keydown", handler);
@@ -497,12 +700,16 @@ function useShortcuts() {
 /* ---------- shell ---------- */
 
 export function Shell() {
+  const t = useT();
   const desktop = useMediaQuery("(min-width: 840px)");
   const setTopPad = useStore((s) => s.setTopPad);
+  const setSheetPad = useStore((s) => s.setSheetPad);
+  const setPanel = useStore((s) => s.setPanel);
+  const panel = useStore((s) => s.panel);
   const topRef = useCover<HTMLDivElement>("top", setTopPad, desktop);
   const { pathname } = useLocation();
-  const navigate = useNavigate();
-  useShortcuts();
+  const safeBottom = useInset("--safe-bottom");
+  useShortcuts(desktop);
 
   // Reset a stale "follow" when leaving the vehicle it belongs to.
   const focus = useFocus();
@@ -528,33 +735,43 @@ export function Shell() {
     const next = route ? hexToCss(route.color) : null;
     if (useStore.getState().trackAccent !== next) setTrackAccent(next);
   }, [dynamicMapColor, dynamicLineColor, focus.vehicleId, focus.lineId, snapshot, index, setTrackAccent]);
-  // Changing tab closes an ungrouped station and brings the sheet back.
+  // Changing tab closes an ungrouped station. It does not reopen a panel the user closed.
   const setOpenStation = useStore((s) => s.setOpenStation);
   useEffect(() => {
     setOpenStation(null);
     if (!pathname.startsWith("/vehicle/")) setMenuHidden(false);
   }, [pathname, setOpenStation, setMenuHidden]);
-  // A different vehicle (or none) starts with its menu open and no trip carried over.
+  // A different vehicle ends follow-hide. The panel detent is left as the user set it.
   useEffect(() => {
     setMenuHidden(false);
     setTrip(null);
   }, [focus.vehicleId, setMenuHidden, setTrip]);
+  // A line, stop, vehicle, or settings screen opens at full height.
+  useEffect(() => {
+    if (DETAIL.test(pathname)) setPanel("expanded");
+  }, [pathname, setPanel]);
   // Android back reopens the vehicle menu while it is hidden. The stop picker registers later and wins.
   useBackHandler(() => {
     if (!menuHidden) return false;
-    setMenuHidden(false);
+    showVehicleMenu();
     return true;
   });
 
   const isSearch = pathname === "/search";
+  const sheetHidden = desktop || menuHidden || isSearch;
+  useLayoutEffect(() => {
+    if (!sheetHidden) return;
+    setSheetPad(desktop ? 0 : Math.round(NAV_H + safeBottom));
+  }, [sheetHidden, desktop, safeBottom, setSheetPad]);
 
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-surface">
       {desktop && <NavRail />}
-      {desktop && !menuHidden && !isSearch && (
+      {desktop && !menuHidden && !isSearch && panel !== "collapsed" && (
         <div className="flex h-full min-h-0 w-[min(412px,calc(100%-5rem))] min-w-0 shrink flex-col py-3 pr-3">
-          <aside className="z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1">
-            <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <aside className="relative z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1">
+            <IconButton icon="close" label={t("close")} onClick={() => setPanel("collapsed")} className="absolute top-1 right-1 z-10" />
+            <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto [&_header]:pr-12">
               <Content />
             </div>
           </aside>
@@ -590,7 +807,7 @@ export function Shell() {
         </SearchOverlay>
       )}
       {!desktop && !isSearch && !menuHidden && (
-        <BottomSheet resetKey={pathname} onDismiss={() => navigate("/")}>
+        <BottomSheet>
           <div key={pathname} className="fade-in">
             <Content />
           </div>

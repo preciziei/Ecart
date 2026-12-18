@@ -3,7 +3,7 @@ import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 // MapLibre finds its worker through import.meta.url, which bundlers break. Point it at a real asset.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useData } from "./data";
 import { useT } from "./i18n";
 import {
@@ -34,6 +34,9 @@ const TWEEN_MS = 3000;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FRAME_MS = 800;
 const PAD_SETTLE_MS = 200;
+/** Wait for the sheet or the desktop panel to finish moving before fitting the city. */
+const CITY_SETTLE_MS = 320;
+const CITY_MAX_ZOOM = 13;
 /** A drag in this window is the Follow tap (or the camera jump it starts), not a decision to look elsewhere. */
 const FOLLOW_DRAG_GRACE_MS = 600;
 
@@ -348,6 +351,10 @@ export function MapView() {
   const setFollow = useStore((s) => s.setFollow);
   const trip = useStore((s) => s.trip);
   const openStation = useStore((s) => s.openStation);
+  const panel = useStore((s) => s.panel);
+  const autoPan = useStore((s) => s.autoPan);
+  const { pathname } = useLocation();
+  const menusClosed = panel === "collapsed" && pathname !== "/search";
   const me = useStore((s) => s.me);
   const sheetPad = useStore((s) => s.sheetPad);
   const topPad = useStore((s) => s.topPad);
@@ -364,6 +371,8 @@ export function MapView() {
   const framedTarget = useRef<string | null>(null);
   const framedKey = useRef<string | null>(null);
   const framedStation = useRef<string | null>(null);
+  const userMoved = useRef(false);
+  const reasonRef = useRef<string | null>(null);
   if (follow !== followRef.current) {
     followRef.current = follow;
     if (follow) followSince.current = performance.now();
@@ -373,6 +382,25 @@ export function MapView() {
     () => (focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined),
     [focus.vehicleId, snapshot],
   );
+
+  // A new thing to look at (or closing every menu) is allowed to move the camera again.
+  const frameReason = !autoPan
+    ? "off"
+    : menusClosed
+      ? "city"
+      : focus.stopId
+        ? `s:${focus.stopId}`
+        : focus.lineId
+          ? `l:${focus.lineId}`
+          : focus.vehicleId
+            ? `v:${focus.vehicleId}`
+            : openStation
+              ? `st:${openStation}`
+              : "none";
+  if (reasonRef.current !== frameReason) {
+    reasonRef.current = frameReason;
+    userMoved.current = false;
+  }
 
   /* ---- create the map once ---- */
   useEffect(() => {
@@ -428,9 +456,9 @@ export function MapView() {
     });
     // A manual drag means the user wants to look elsewhere. The drag that arrives with the Follow tap does not.
     map.on("dragstart", () => {
-      if (!followRef.current) return;
-      if (performance.now() - followSince.current < FOLLOW_DRAG_GRACE_MS) return;
-      setFollow(null);
+      if (followRef.current && performance.now() - followSince.current < FOLLOW_DRAG_GRACE_MS) return;
+      userMoved.current = true;
+      if (followRef.current) setFollow(null);
     });
 
     const ro = new ResizeObserver(() => map.resize());
@@ -488,6 +516,10 @@ export function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !index || styleVersion === 0) return;
+    if (!autoPan || menusClosed || userMoved.current) {
+      if (!autoPan || menusClosed) framedStation.current = null;
+      return;
+    }
     if (!openStation) {
       framedStation.current = null;
       return;
@@ -504,6 +536,7 @@ export function MapView() {
     if (framedStation.current === key) return;
     const first = !framedStation.current?.startsWith(`${openStation}:`);
     const apply = () => {
+      if (userMoved.current) return;
       framePoints(map, pts, 17);
       framedStation.current = key;
     };
@@ -513,7 +546,7 @@ export function MapView() {
     }
     const timer = window.setTimeout(apply, PAD_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [openStation, index, styleVersion, topPad, sheetPad]);
+  }, [openStation, index, styleVersion, topPad, sheetPad, autoPan, menusClosed]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -621,10 +654,29 @@ export function MapView() {
     });
   }, [me, styleVersion]);
 
-  /* ---- camera: frame what the URL points at ---- */
+  /* ---- camera: frame what the URL points at, or the city once every menu is closed ---- */
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !bundle || !index || styleVersion === 0) return;
+    if (!map || !bundle || !index || styleVersion === 0 || !autoPan || userMoved.current) return;
+    if (follow && (menusClosed || follow === focus.vehicleId)) return;
+
+    if (menusClosed) {
+      const pts: [number, number][] = [];
+      for (const s of index.stopsById.values()) pts.push([s.lon, s.lat]);
+      if (pts.length === 0) return;
+      const key = `city:${Math.round(topPad)}:${Math.round(sheetPad)}`;
+      if (framedKey.current === key && framedTarget.current === "city") return;
+      const apply = () => {
+        if (userMoved.current) return;
+        map.resize();
+        framePoints(map, pts, CITY_MAX_ZOOM);
+        framedTarget.current = "city";
+        framedKey.current = key;
+      };
+      const timer = window.setTimeout(apply, CITY_SETTLE_MS);
+      return () => window.clearTimeout(timer);
+    }
+
     const target = focus.stopId ? `s:${focus.stopId}` : focus.lineId ? `l:${focus.lineId}` : focus.vehicleId ? `v:${focus.vehicleId}` : null;
     if (!target) {
       framedTarget.current = null;
@@ -664,11 +716,11 @@ export function MapView() {
     }
     if (framedKey.current === key) return;
     const timer = window.setTimeout(() => {
-      if (!apply()) return;
+      if (userMoved.current || !apply()) return;
       framedKey.current = key;
     }, PAD_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, bundle, index, snapshot, styleVersion, topPad, sheetPad]);
+  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed]);
 
   /* ---- external camera requests (locate button) ---- */
   useEffect(() => {

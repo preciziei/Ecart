@@ -162,7 +162,6 @@ function PresetBar() {
 
 export function LinesScreen() {
   const t = useT();
-  const navigate = useNavigate();
   const { index, snapshot } = useData();
   const showIdleLines = useStore((s) => s.showIdleLines);
   const showGarage = useStore((s) => s.showGarage);
@@ -191,8 +190,6 @@ export function LinesScreen() {
     <div className="pb-4">
       <PanelHeader
         title={t("lines")}
-        onBack={() => navigate("/")}
-        backLabel={t("back")}
         actions={
           snapshot ? (
             <span className="whitespace-nowrap pr-3 text-sm tabular-nums text-on-surface-variant">
