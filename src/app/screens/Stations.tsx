@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { arrivalsForStop } from "../../shared/arrivals";
 import { haversine } from "../../shared/geo";
-import { useData, useMediaQuery, useNow } from "../data";
+import { useData, useNow } from "../data";
 import { Icon } from "../icons";
 import { useT } from "../i18n";
 import { fmtDist, norm } from "../lib/format";
@@ -40,7 +40,6 @@ function StationStops({ ids }: { ids: string[] }) {
 
 export function StationsScreen() {
   const t = useT();
-  const desktop = useMediaQuery("(min-width: 840px)");
   const navigate = useNavigate();
   const { index } = useData();
   const me = useStore((s) => s.me);
@@ -48,7 +47,6 @@ export function StationsScreen() {
   const locError = useStore((s) => s.locError);
   const openStation = useStore((s) => s.openStation);
   const setOpenStation = useStore((s) => s.setOpenStation);
-  const setMenuHidden = useStore((s) => s.setMenuHidden);
   const [query, setQuery] = useState("");
 
   // If permission was already granted, start right away.
@@ -77,11 +75,8 @@ export function StationsScreen() {
     const st = index?.stationsById.get(id);
     if (!st) return;
     if (st.stops.length === 1) return navigate(paths.stop(st.stops[0]));
-    if (openStation === id) return setOpenStation(null);
-    // Ungroup it on the map. On phones the sheet steps aside; the bus circle in the nav bar brings it back.
-    setOpenStation(id);
-    flyTo(st.lat, st.lon, 16.5);
-    if (!desktop) setMenuHidden(true);
+    // Expand in place. The map hides everything else and frames these platforms.
+    setOpenStation(openStation === id ? null : id);
   };
 
   return (
@@ -112,15 +107,7 @@ export function StationsScreen() {
         return (
           <div key={s.id}>
             <ListItem
-              leading={
-                multi ? (
-                  <span className="grid size-8 place-items-center rounded-full bg-primary text-sm font-bold text-on-primary">
-                    {s.stops.length}
-                  </span>
-                ) : (
-                  <Icon name="stop" className="text-primary" />
-                )
-              }
+              leading={<Icon name="stop" className="text-primary" />}
               title={multi ? s.name : <StopTitle id={s.stops[0]} name={s.name} />}
               subtitle={multi ? t("stationStops", { n: s.stops.length }) : undefined}
               trailing={

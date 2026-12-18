@@ -37,6 +37,20 @@ const PAD_SETTLE_MS = 200;
 /** A drag in this window is the Follow tap (or the camera jump it starts), not a decision to look elsewhere. */
 const FOLLOW_DRAG_GRACE_MS = 600;
 
+/** Hidden while a station is expanded, so only its platforms and the user dot remain. */
+const HIDE_FOR_STATION = [
+  "routes-casing",
+  "routes",
+  "stn-mark",
+  "stn-mark-one",
+  "stops-all",
+  "stops-multi",
+  "stops-hot",
+  "veh-halo",
+  "veh-dot",
+  "veh-badge",
+];
+
 /** Fit points into the padded viewport. One point just centers. Right margin clears the locate button. */
 function framePoints(map: MlMap, points: [number, number][], maxZoom: number) {
   if (points.length === 0) return;
@@ -121,60 +135,40 @@ function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: strin
     layout: { "line-cap": "round", "line-join": "round" },
     paint: { "line-color": ["get", "color"], "line-width": zoomR(3, 6) },
   });
-  add({
-    id: "stn-bubble",
-    type: "circle",
-    source: "stations",
-    minzoom: 12,
-    maxzoom: 16,
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 8, 16, 13],
-      "circle-color": primary,
-      "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": 2,
-    },
-  });
-  add({
-    id: "stn-count",
+  if (!map.hasImage("stn-sq")) {
+    const size = 12;
+    const data = new Uint8Array(size * size * 4);
+    data.fill(255);
+    map.addImage("stn-sq", { width: size, height: size, data }, { sdf: true, pixelRatio: 2 });
+  }
+  const gray = dark ? "#9aa4ae" : "#5f6368";
+  // A 12px image at pixelRatio 2 is 6px. icon-size keeps it a few pixels across.
+  const square = (
+    id: string,
+    source: string,
+    minzoom: number,
+    maxzoom: number,
+    filter: maplibregl.FilterSpecification,
+  ): maplibregl.LayerSpecification => ({
+    id,
     type: "symbol",
-    source: "stations",
-    minzoom: 12,
-    maxzoom: 16,
+    source,
+    minzoom,
+    maxzoom,
+    filter,
     layout: {
-      "text-field": ["to-string", ["get", "n"]],
-      "text-font": ["Noto Sans Bold"],
-      "text-size": 11,
-      "text-allow-overlap": true,
-      "text-ignore-placement": true,
+      "icon-image": "stn-sq",
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.85, 17, 1.25],
+      "icon-overlap": "always",
+      "icon-ignore-placement": true,
     },
-    paint: { "text-color": "#ffffff" },
+    paint: { "icon-color": gray, "icon-opacity": 0.5 },
   });
-  add({
-    id: "stops-all",
-    type: "circle",
-    source: "stops",
-    minzoom: 15,
-    filter: ["==", ["get", "cn"], 1],
-    paint: {
-      "circle-radius": zoomR(3, 5.5),
-      "circle-color": dark ? "#2b3138" : "#ffffff",
-      "circle-stroke-color": dark ? "#9aa4ae" : "#5f6368",
-      "circle-stroke-width": 1.5,
-    },
-  });
-  add({
-    id: "stops-multi",
-    type: "circle",
-    source: "stops",
-    minzoom: 16,
-    filter: [">", ["get", "cn"], 1],
-    paint: {
-      "circle-radius": zoomR(3, 5.5),
-      "circle-color": dark ? "#2b3138" : "#ffffff",
-      "circle-stroke-color": dark ? "#9aa4ae" : "#5f6368",
-      "circle-stroke-width": 1.5,
-    },
-  });
+  // One square per station at city zoom. Platforms take over at the zoom they used to appear.
+  add(square("stn-mark", "stations", 12, 16, [">", ["get", "n"], 1]));
+  add(square("stn-mark-one", "stations", 12, 15, ["==", ["get", "n"], 1]));
+  add(square("stops-all", "stops", 15, 24, ["==", ["get", "cn"], 1]));
+  add(square("stops-multi", "stops", 16, 24, [">", ["get", "cn"], 1]));
   add({
     id: "stops-open",
     type: "circle",
@@ -321,7 +315,11 @@ function applyMapTheme(map: MlMap, dark: boolean, seed: string) {
   set("background", "background-color", scheme.surfaceContainerLow);
   set("stops-hot", "circle-stroke-color", scheme.primary);
   set("stops-open", "circle-stroke-color", scheme.primary);
-  set("stn-bubble", "circle-color", scheme.primary);
+  const stationGray = dark ? "#9aa4ae" : "#5f6368";
+  for (const id of ["stn-mark", "stn-mark-one", "stops-all", "stops-multi"]) {
+    set(id, "icon-color", stationGray);
+    set(id, "icon-opacity", 0.5);
+  }
   set("stop-sel", "circle-color", scheme.primary);
   set("stop-sel", "circle-stroke-color", scheme.primary);
   set("stop-trip-from", "circle-color", scheme.primary);
@@ -365,6 +363,7 @@ export function MapView() {
   const currentStyleDark = useRef(dark);
   const framedTarget = useRef<string | null>(null);
   const framedKey = useRef<string | null>(null);
+  const framedStation = useRef<string | null>(null);
   if (follow !== followRef.current) {
     followRef.current = follow;
     if (follow) followSince.current = performance.now();
@@ -413,17 +412,17 @@ export function MapView() {
       if (veh) return void navigate(paths.vehicle(String(veh.properties.id)));
       const stop = map.queryRenderedFeatures(box, { layers: ["stops-open", "stops-hot", "stops-all", "stops-multi"] })[0];
       if (stop) return void navigate(paths.stop(String(stop.properties.id)));
-      const bubble = map.queryRenderedFeatures(box, { layers: ["stn-bubble"] })[0];
-      if (bubble) {
-        useStore.getState().setOpenStation(String(bubble.properties.id));
-        const [lon, lat] = (bubble.geometry as GeoJSON.Point).coordinates;
-        map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 16.5), essential: true });
+      const mark = map.queryRenderedFeatures(box, { layers: ["stn-mark", "stn-mark-one"] })[0];
+      if (mark) {
+        const sid = String(mark.properties.sid ?? "");
+        if (sid) return void navigate(paths.stop(sid));
+        useStore.getState().setOpenStation(String(mark.properties.id));
       }
     });
     map.on("mousemove", (e) => {
       const hit =
         map.queryRenderedFeatures(e.point, {
-          layers: ["veh-badge", "veh-dot", "stops-open", "stops-hot", "stops-all", "stops-multi", "stn-bubble"],
+          layers: ["veh-badge", "veh-dot", "stops-open", "stops-hot", "stops-all", "stops-multi", "stn-mark", "stn-mark-one"],
         }).length > 0;
       map.getCanvas().style.cursor = hit ? "pointer" : "";
     });
@@ -479,7 +478,42 @@ export function MapView() {
     const map = mapRef.current;
     if (!map || styleVersion === 0 || !map.getLayer("stops-open")) return;
     map.setFilter("stops-open", ["==", ["get", "st"], openStation ?? ""]);
+    const vis = openStation ? "none" : "visible";
+    for (const id of HIDE_FOR_STATION) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+    }
   }, [openStation, styleVersion]);
+
+  /* ---- camera: fit the expanded station's platforms into the free map area ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !index || styleVersion === 0) return;
+    if (!openStation) {
+      framedStation.current = null;
+      return;
+    }
+    const st = index.stationsById.get(openStation);
+    if (!st) return;
+    const pts: [number, number][] = [];
+    for (const sid of st.stops) {
+      const s = index.stopsById.get(sid);
+      if (s) pts.push([s.lon, s.lat]);
+    }
+    if (pts.length === 0) return;
+    const key = `${openStation}:${Math.round(topPad)}:${Math.round(sheetPad)}`;
+    if (framedStation.current === key) return;
+    const first = !framedStation.current?.startsWith(`${openStation}:`);
+    const apply = () => {
+      framePoints(map, pts, 17);
+      framedStation.current = key;
+    };
+    if (first) {
+      apply();
+      return;
+    }
+    const timer = window.setTimeout(apply, PAD_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [openStation, index, styleVersion, topPad, sheetPad]);
 
   useEffect(() => {
     const map = mapRef.current;

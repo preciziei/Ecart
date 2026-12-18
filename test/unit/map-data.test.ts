@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { patternShape, type TransitIndex } from "../../src/app/data";
-import { markerRank, routeFeatures, routeFramePoints, stopFeatures, vehicleFramePoints, vehicleProps, visibleRouteSet } from "../../src/app/map-data";
+import { markerRank, routeFeatures, routeFramePoints, stationFeatures, stopFeatures, vehicleFramePoints, vehicleProps, visibleRouteSet } from "../../src/app/map-data";
 import { encodePolyline } from "../../src/shared/geo";
 import type { LiveVehicle, PatternInfo, RouteInfo, StaticBundle, StopInfo } from "../../src/shared/types";
 
@@ -149,6 +149,21 @@ describe("camera frame points", () => {
     const other = veh({ id: "other", r: "9", lon: 28, lat: 48 });
     const shapePts = [pat, back].flatMap((p) => patternShape(bundle, p).map(([lat, lon]) => [lon, lat] as [number, number]));
     expect(routeFramePoints(bundle, both, "8", [mine, other])).toEqual([...shapePts, [27.7, 47.2]]);
+  });
+});
+
+describe("station features", () => {
+  it("includes every station and marks a single stop", () => {
+    const idx = index([stop("A", 47.16), stop("B", 47.17)], [], []);
+    idx.stations = [
+      { id: "A", name: "A", lat: 47.16, lon: 27.58, stops: ["A"] },
+      { id: "B", name: "Pair", lat: 47.17, lon: 27.58, stops: ["B", "C"] },
+    ];
+    const features = stationFeatures(idx).features;
+    expect(features.map((f) => f.properties)).toEqual([
+      { id: "A", name: "A", n: 1, sid: "A" },
+      { id: "B", name: "Pair", n: 2, sid: "" },
+    ]);
   });
 });
 

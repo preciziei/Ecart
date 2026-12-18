@@ -7,7 +7,8 @@ import { isNative, PUBLIC_URL } from "../platform";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
 import { isGarageRoute, isUnknownRoute } from "../lib/format";
-import { IconButton, LineBadge, PanelHeader, SectionTitle, toast } from "../ui";
+import { Icon } from "../icons";
+import { IconButton, LineBadge, ListItem, PanelHeader, SectionTitle, toast } from "../ui";
 import { ArrivalRow, StopTitle, groupByRoute, useArrivals } from "./common";
 
 export function shareLink(title: string, path: string, copied: string) {
@@ -60,6 +61,8 @@ export function StopScreen() {
       return idle || a.short.localeCompare(b.short, "en", { numeric: true });
     });
   const groups = groupByRoute(arrivals);
+  const stationId = index?.stationOfStop.get(id);
+  const siblings = (stationId ? index?.stationsById.get(stationId)?.stops ?? [] : []).filter((sid) => sid !== id);
 
   return (
     <div>
@@ -118,6 +121,23 @@ export function StopScreen() {
               </button>
             ))}
           </div>
+        </>
+      )}
+      {siblings.length > 0 && (
+        <>
+          <SectionTitle>{t("otherDirections")}</SectionTitle>
+          {siblings.map((sid) => {
+            const s = index?.stopsById.get(sid);
+            if (!s) return null;
+            return (
+              <ListItem
+                key={sid}
+                leading={<Icon name="stop" className="text-primary" />}
+                title={<StopTitle id={sid} name={s.name} />}
+                onClick={() => navigate(paths.stop(sid))}
+              />
+            );
+          })}
         </>
       )}
     </div>

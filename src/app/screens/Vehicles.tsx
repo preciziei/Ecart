@@ -9,12 +9,10 @@ import { visibleRouteSet } from "../map-data";
 import { flyTo } from "../MapView";
 import { paths } from "../routes";
 import { requestLocation, useStore } from "../store";
-import { Button, LineBadge, ListItem, PanelHeader, SectionTitle } from "../ui";
+import { Button, LineBadge, ListItem, PanelHeader } from "../ui";
+import { photoFor } from "../vehicle-files";
 
-const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-const compass = (deg: number) => DIRS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
-
-/** Vehicles currently drawn on the map, with distance from the user and the direction they travel. */
+/** Vehicles currently drawn on the map. */
 export function useMapVehicles() {
   const { snapshot, index } = useData();
   const selected = useStore((s) => s.selected);
@@ -33,10 +31,10 @@ export function useMapVehicles() {
   }, [snapshot, index, selected, showGarage, showUnknown]);
 }
 
-export function VehiclesScreen({ embedded }: { embedded?: boolean }) {
+export function VehiclesScreen() {
   const t = useT();
   const navigate = useNavigate();
-  const { index, bundle } = useData();
+  const { index, bundle, snapshot } = useData();
   const me = useStore((s) => s.me);
   const locating = useStore((s) => s.locating);
   const vehicles = useMapVehicles();
@@ -54,16 +52,22 @@ export function VehiclesScreen({ embedded }: { embedded?: boolean }) {
     });
     if (me) list.sort((a, b) => (a.dist ?? 0) - (b.dist ?? 0));
     else list.sort((a, b) => (a.route?.short ?? "").localeCompare(b.route?.short ?? "", undefined, { numeric: true }));
-    return embedded ? list.slice(0, 15) : list.slice(0, 60);
-  }, [vehicles, index, bundle, me, embedded]);
+    return list.slice(0, 60);
+  }, [vehicles, index, bundle, me]);
 
   return (
     <div>
-      {embedded ? (
-        <SectionTitle>{t("vehicles")}</SectionTitle>
-      ) : (
-        <PanelHeader title={t("vehicles")} subtitle={t("vehiclesIntro")} />
-      )}
+      <PanelHeader
+        title={t("vehicles")}
+        subtitle={t("vehiclesIntro")}
+        actions={
+          snapshot ? (
+            <span className="whitespace-nowrap pr-3 text-sm tabular-nums text-on-surface-variant">
+              {t("vehiclesOnMap", { n: vehicles.length })}
+            </span>
+          ) : undefined
+        }
+      />
       {!me && (
         <div className="flex flex-col items-start gap-2 px-4 pb-2">
           <Button
@@ -85,16 +89,17 @@ export function VehiclesScreen({ embedded }: { embedded?: boolean }) {
           subtitle={next}
           trailing={
             <span className="flex items-center gap-2 tabular-nums">
+              {photoFor(v.label) && (
+                <span role="img" aria-label={t("hasPhoto")} title={t("hasPhoto")}>
+                  <Icon name="photo" size={16} className="text-on-surface-variant" />
+                </span>
+              )}
               {dist !== null && toward !== null && (
-                <span className="flex items-center gap-1" title={t("headingDir", { d: compass(toward) })}>
+                <span className="flex items-center gap-1">
                   <Icon name="arrow" size={16} style={{ transform: `rotate(${Math.round(toward)}deg)` }} />
                   {fmtDist(dist)}
                 </span>
               )}
-              <span className="flex items-center gap-1" aria-label={t("headingDir", { d: compass(v.hdg) })}>
-                <Icon name="arrow" size={16} className="text-primary" style={{ transform: `rotate(${Math.round(v.hdg)}deg)` }} />
-                {compass(v.hdg)}
-              </span>
             </span>
           }
           onClick={() => navigate(paths.vehicle(v.id))}

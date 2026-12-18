@@ -16,7 +16,7 @@ test("shows live vehicles and the main navigation", async ({ page }, info) => {
   if (!isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
   await page.getByRole("link", { name: "Lines" }).click();
   await expect(page.getByRole("heading", { name: "Lines" })).toBeVisible();
-  await expect(page.getByText(/\d+ vehicles/)).toBeVisible();
+  await expect(page.getByText(/\d+ lines/)).toBeVisible();
 });
 
 test("nav has Lines, Vehicles, Stations and Saved; stations open from a list", async ({ page }, info) => {
@@ -139,7 +139,7 @@ test("keeps working offline with the last known data", async ({ page, context })
   });
   await page.reload();
   await page.getByRole("link", { name: "Lines" }).click();
-  await expect(page.getByText(/\d+ vehicles/)).toBeVisible();
+  await expect(page.getByText(/\d+ lines/)).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText(/You are offline/)).toBeVisible();

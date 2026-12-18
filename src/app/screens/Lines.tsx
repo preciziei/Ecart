@@ -160,7 +160,7 @@ function PresetBar() {
   );
 }
 
-export function LinesScreen({ embedded }: { embedded?: boolean }) {
+export function LinesScreen() {
   const t = useT();
   const navigate = useNavigate();
   const { index, snapshot } = useData();
@@ -169,13 +169,13 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
   const showUnknown = useStore((s) => s.showUnknown);
   const selected = useStore((s) => s.selected);
   const counts = new Map<string, number>();
-  let onMap = 0;
+  const lineIds = new Set<string>();
   for (const v of snapshot?.vehicles ?? []) {
     counts.set(v.r, (counts.get(v.r) ?? 0) + 1);
     const short = index?.routesById.get(v.r)?.short;
     if (isGarageRoute(v.r, short) && !showGarage) continue;
     if (isUnknownRoute(v.r, short) && !showUnknown) continue;
-    onMap++;
+    lineIds.add(v.r);
   }
 
   const groups = KIND_ORDER.map((k) => ({
@@ -189,20 +189,18 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
 
   return (
     <div className="pb-4">
-      {!embedded && (
-        <PanelHeader
-          title={t("lines")}
-          onBack={() => navigate("/")}
-          backLabel={t("back")}
-          actions={
-            snapshot ? (
-              <span className="whitespace-nowrap pr-3 text-sm tabular-nums text-on-surface-variant">
-                {t("vehiclesOnMap", { n: onMap })}
-              </span>
-            ) : undefined
-          }
-        />
-      )}
+      <PanelHeader
+        title={t("lines")}
+        onBack={() => navigate("/")}
+        backLabel={t("back")}
+        actions={
+          snapshot ? (
+            <span className="whitespace-nowrap pr-3 text-sm tabular-nums text-on-surface-variant">
+              {t("linesOnMap", { n: lineIds.size })}
+            </span>
+          ) : undefined
+        }
+      />
       <PresetBar />
       {groups.map((g) => (
         <section key={g.kind} aria-label={t(KIND_LABEL[g.kind])}>

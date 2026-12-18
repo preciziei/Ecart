@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useData, useMediaQuery, useNow, useOnline } from "./data";
 import { Icon, type IconName } from "./icons";
@@ -7,7 +7,7 @@ import { MapView, flyTo, zoomMap } from "./MapView";
 import { useBackHandler } from "./native/back";
 import { haptic } from "./native/haptics";
 import { useFocus } from "./routes";
-import { HomePanel, SearchPill, SelectedChips } from "./screens/Home";
+import { SearchPill, SelectedChips } from "./screens/Home";
 import { TripBar } from "./screens/Trip";
 import { LineScreen } from "./screens/Line";
 import { LinesScreen } from "./screens/Lines";
@@ -21,53 +21,15 @@ import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
 import { Button, Fab, LineBadge, Snackbar, cx } from "./ui";
-import { fmtAge, hexToCss, isGarageRoute, isUnknownRoute, onColor } from "./lib/format";
+import { fmtAge, hexToCss, onColor } from "./lib/format";
 
 type NavLabel = "vehicles" | "lines" | "stations" | "saved";
-const NAV: { to: string; icon: IconName; label: NavLabel; count?: "lines" | "vehicles"; match: (p: string) => boolean }[] = [
-  { to: "/lines", icon: "route", label: "lines", count: "lines", match: (p) => p.startsWith("/lines") || p.startsWith("/line/") },
-  {
-    to: "/",
-    icon: "bus",
-    label: "vehicles",
-    count: "vehicles",
-    match: (p) => p === "/" || p.startsWith("/vehicle") || p.startsWith("/search"),
-  },
+const NAV: { to: string; icon: IconName; label: NavLabel; match: (p: string) => boolean }[] = [
+  { to: "/lines", icon: "route", label: "lines", match: (p) => p.startsWith("/lines") || p.startsWith("/line/") },
+  { to: "/", icon: "bus", label: "vehicles", match: (p) => p === "/" || p.startsWith("/vehicle") },
   { to: "/stations", icon: "stop", label: "stations", match: (p) => p.startsWith("/stations") },
   { to: "/saved", icon: "bookmark", label: "saved", match: (p) => p.startsWith("/saved") || p.startsWith("/stop/") },
 ];
-
-/** Lines in service and vehicles drawn on the map, for the nav badges. */
-function useNavCounts(): Record<"lines" | "vehicles", number | null> {
-  const { snapshot, index } = useData();
-  const showGarage = useStore((s) => s.showGarage);
-  const showUnknown = useStore((s) => s.showUnknown);
-  return useMemo(() => {
-    if (!snapshot || !index) return { lines: null, vehicles: null };
-    const lines = new Set<string>();
-    let vehicles = 0;
-    for (const v of snapshot.vehicles) {
-      const short = index.routesById.get(v.r)?.short;
-      if (isGarageRoute(v.r, short) && !showGarage) continue;
-      if (isUnknownRoute(v.r, short) && !showUnknown) continue;
-      vehicles++;
-      lines.add(v.r);
-    }
-    return { lines: lines.size, vehicles };
-  }, [snapshot, index, showGarage, showUnknown]);
-}
-
-function CountBadge({ n }: { n: number | null | undefined }) {
-  if (n == null) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className="absolute -top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none tabular-nums text-on-primary"
-    >
-      {n}
-    </span>
-  );
-}
 
 const NAV_H = 80;
 
@@ -131,10 +93,9 @@ function useVisualViewport() {
 }
 
 function Content() {
-  const desktop = useMediaQuery("(min-width: 840px)");
   return (
     <Routes>
-      <Route path="/" element={desktop ? <HomePanel /> : <VehiclesScreen />} />
+      <Route path="/" element={<VehiclesScreen />} />
       <Route path="/lines" element={<LinesScreen />} />
       <Route path="/line/:id" element={<LineScreen />} />
       <Route path="/stop/:id" element={<StopScreen />} />
@@ -161,10 +122,8 @@ function NavBar() {
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
   const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
-  const openStation = useStore((s) => s.openStation);
-  const counts = useNavCounts();
-  // The sheet is hidden for a followed vehicle or for an ungrouped station. The circle brings it back.
-  const showBadge = menuHidden && !!(route || openStation);
+  // The sheet is hidden for a followed vehicle. The circle brings it back.
+  const showBadge = menuHidden && !!route;
   // Keep the last line so the circle can shrink away with its number and color intact.
   const badgeRef = useRef(route);
   if (route) badgeRef.current = route;
@@ -194,7 +153,6 @@ function NavBar() {
           )}
         >
           <Icon name={n.icon} />
-          {n.count && <CountBadge n={counts[n.count]} />}
         </span>
         <span className={cx("max-w-full truncate", active && "text-on-surface")}>{t(n.label)}</span>
       </NavLink>
@@ -212,7 +170,7 @@ function NavBar() {
           className={cx("flex min-w-0 shrink-0 items-center overflow-hidden", !open && "pointer-events-none")}
           style={{ width: open ? 44 : 0, transition: "width 280ms cubic-bezier(0.2, 0, 0, 1)" }}
         >
-          {(badgeRoute || openStation) && (
+          {badgeRoute && (
             <button
               type="button"
               aria-label={t("showDetails")}
@@ -221,14 +179,14 @@ function NavBar() {
               onClick={() => setMenuHidden(false)}
               className="state grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold leading-none tabular-nums"
               style={{
-                background: badgeRoute && !openStation ? hexToCss(badgeRoute.color) : "var(--md-primary)",
-                color: badgeRoute && !openStation ? onColor(badgeRoute.color) : "var(--md-on-primary)",
+                background: hexToCss(badgeRoute.color),
+                color: onColor(badgeRoute.color),
                 opacity: open ? 1 : 0,
                 transform: open ? "none" : "scale(0.6)",
                 transition: "transform 280ms cubic-bezier(0.2, 0, 0, 1), opacity 280ms cubic-bezier(0.2, 0, 0, 1)",
               }}
             >
-              {badgeRoute && !openStation ? badgeRoute.short : <Icon name="bus" />}
+              {badgeRoute.short}
             </button>
           )}
         </div>
@@ -247,7 +205,6 @@ function NavRail() {
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
   const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
-  const counts = useNavCounts();
   const items = [...NAV, { to: "/settings", icon: "settings" as IconName, label: "settings" as const, match: (p: string) => p.startsWith("/settings") }];
   return (
     <nav aria-label={t("menu")} className="z-30 flex w-20 shrink-0 flex-col items-center gap-3 bg-surface py-4">
@@ -281,7 +238,6 @@ function NavRail() {
               )}
             >
               <Icon name={n.icon} />
-              {"count" in n && n.count && <CountBadge n={counts[n.count]} />}
             </span>
             <span className={cx(active && "text-on-surface")}>{t(n.label)}</span>
           </NavLink>
@@ -391,18 +347,20 @@ function BottomSheet({ children, resetKey, onDismiss }: { children: ReactNode; r
 
 /* ---------- search (phones): grows down from the top, stops above the keyboard ---------- */
 
-function SearchOverlay({ children }: { children: ReactNode }) {
+function SearchOverlay({ children, desktop }: { children: ReactNode; desktop: boolean }) {
   const t = useT();
   const box = useVisualViewport();
   // The nav stays in view only while the visible area still reaches it. A keyboard covers it.
-  const reserveNav = box.top + box.height > box.inner - NAV_H;
+  const reserveNav = !desktop && box.top + box.height > box.inner - NAV_H;
   const cut = reserveNav ? NAV_H : 0;
   return (
     <section
       aria-label={t("search")}
-      className="search-in fixed inset-x-0 z-20 flex flex-col overflow-hidden bg-surface-container-low"
+      className="search-in fixed z-20 flex flex-col overflow-hidden bg-surface-container-low"
       style={{
         top: box.top,
+        left: desktop ? "5rem" : 0,
+        right: 0,
         height: `calc(${Math.max(0, box.height - cut)}px - ${reserveNav ? "var(--safe-bottom)" : "0px"})`,
         paddingTop: box.top > 1 ? undefined : "var(--safe-top)",
       }}
@@ -593,7 +551,7 @@ export function Shell() {
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-surface">
       {desktop && <NavRail />}
-      {desktop && !menuHidden && (
+      {desktop && !menuHidden && !isSearch && (
         <div className="flex h-full min-h-0 w-[min(412px,calc(100%-5rem))] min-w-0 shrink flex-col py-3 pr-3">
           <aside className="z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1">
             <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -604,36 +562,28 @@ export function Shell() {
       )}
       <main className="relative min-w-0 flex-1">
         <MapView />
-        {!desktop && (
-          <div ref={topRef} className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[calc(var(--safe-top)+12px)]">
-            <div className="pointer-events-auto">{focus.vehicleId ? <TripBar /> : <SearchPill />}</div>
-            {!focus.vehicleId && (
-              <div className="pointer-events-auto">
-                <SelectedChips />
-              </div>
-            )}
-            <div className="pointer-events-auto flex flex-col">
-              <StatusBanner />
-            </div>
-          </div>
-        )}
-        {desktop && (
-          <div ref={topRef} className="pointer-events-none absolute top-4 right-20 left-4 z-10 flex flex-col items-center gap-2">
-            {focus.vehicleId && (
-              <div className="pointer-events-auto w-full max-w-[480px]">
-                <TripBar />
-              </div>
-            )}
+        <div
+          ref={topRef}
+          className={cx(
+            "pointer-events-none absolute z-10 flex flex-col gap-2",
+            desktop ? "top-4 right-20 left-4" : "inset-x-0 top-0 px-3 pt-[calc(var(--safe-top)+12px)]",
+          )}
+        >
+          <div className="pointer-events-auto">{focus.vehicleId ? <TripBar /> : <SearchPill />}</div>
+          {!focus.vehicleId && (
             <div className="pointer-events-auto">
-              <StatusBanner />
+              <SelectedChips />
             </div>
+          )}
+          <div className={cx("pointer-events-auto flex flex-col", desktop && "items-center")}>
+            <StatusBanner />
           </div>
-        )}
+        </div>
         <MapControls desktop={desktop} />
         <LoadingOverlay />
       </main>
-      {!desktop && isSearch && (
-        <SearchOverlay>
+      {isSearch && (
+        <SearchOverlay desktop={desktop}>
           <div key={pathname} className="flex min-h-0 flex-1 flex-col">
             <Content />
           </div>

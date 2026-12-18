@@ -4,8 +4,6 @@ import { Icon } from "../icons";
 import { useT } from "../i18n";
 import { useStore } from "../store";
 import { FilterChip, IconButton, LineBadge } from "../ui";
-import { LinesScreen } from "./Lines";
-import { VehiclesScreen } from "./Vehicles";
 
 /** Tap target that opens the search screen, shaped like an M3 search bar. */
 export function SearchPill() {
@@ -51,18 +49,6 @@ export function SelectedChips() {
           {t("clear")}
         </FilterChip>
       )}
-    </div>
-  );
-}
-
-/** Desktop side panel on the map tab: search, selection and the line picker. */
-export function HomePanel() {
-  return (
-    <div className="flex flex-col gap-2 p-3">
-      <SearchPill />
-      <SelectedChips />
-      <LinesScreen embedded />
-      <VehiclesScreen embedded />
     </div>
   );
 }
