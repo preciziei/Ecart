@@ -78,10 +78,10 @@ const LINES: MockLine[] = [
     type: 0,
     waypoints: [
       [47.186, 27.57],
-      [47.17, 27.59],
+      [47.1585, 27.5867],
       [47.149, 27.615],
     ],
-    names: ["Copou Nord", "Centru", "Tatarasi Nord"],
+    names: ["Copou Nord", "Palas", "Tatarasi Nord"],
     vehicles: 0,
     speedKmh: 18,
   },
