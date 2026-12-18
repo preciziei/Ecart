@@ -316,12 +316,13 @@ export function MapView() {
   /* ---- route lines and stops ---- */
   const vehicleRoute = vehicle?.r;
   const drawn = useMemo(() => drawnRoutes(selected, focus.lineId, vehicleRoute), [selected, focus.lineId, vehicleRoute]);
+  const vehiclePattern = vehicle && bundle && vehicle.p >= 0 ? bundle.patterns[vehicle.p] : undefined;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !bundle || !index || styleVersion === 0) return;
-    setData(map, "routes", routeFeatures(bundle, index, drawn));
-    setData(map, "stops", stopFeatures(index, drawn));
-  }, [bundle, index, drawn, styleVersion]);
+    setData(map, "routes", routeFeatures(bundle, index, drawn, vehiclePattern));
+    setData(map, "stops", stopFeatures(index, drawn, vehiclePattern));
+  }, [bundle, index, drawn, vehiclePattern, styleVersion]);
 
   useEffect(() => {
     const map = mapRef.current;

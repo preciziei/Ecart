@@ -17,5 +17,5 @@
     "noUnusedParameters": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/app", "src/shared"]
+  "include": ["src/app", "src/shared", "test/unit/map-data.test.ts"]
 }

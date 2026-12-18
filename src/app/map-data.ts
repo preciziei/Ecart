@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import type { LiveVehicle, StaticBundle } from "../shared/types";
+import type { LiveVehicle, PatternInfo, StaticBundle } from "../shared/types";
 import { patternShape, type TransitIndex } from "./data";
 import { hexToCss, isGarageRoute, markerText, onColor } from "./lib/format";
 
@@ -41,13 +41,24 @@ export function drawnRoutes(
   return s;
 }
 
-export function routeFeatures(bundle: StaticBundle, index: TransitIndex, routes: Set<string>): FeatureCollection {
+/** Patterns to draw for a route. A matched vehicle keeps only its own direction. */
+function patternsFor(index: TransitIndex, rid: string, pattern?: PatternInfo): PatternInfo[] {
+  if (pattern?.routeId === rid) return [pattern];
+  return index.patternsByRoute.get(rid) ?? [];
+}
+
+export function routeFeatures(
+  bundle: StaticBundle,
+  index: TransitIndex,
+  routes: Set<string>,
+  pattern?: PatternInfo,
+): FeatureCollection {
   const features: Feature<LineString>[] = [];
   const seen = new Set<string>();
   for (const rid of routes) {
     const route = index.routesById.get(rid);
     if (!route) continue;
-    for (const p of index.patternsByRoute.get(rid) ?? []) {
+    for (const p of patternsFor(index, rid, pattern)) {
       const k = `${rid}:${p.shape}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -61,10 +72,10 @@ export function routeFeatures(bundle: StaticBundle, index: TransitIndex, routes:
   return { type: "FeatureCollection", features };
 }
 
-export function stopFeatures(index: TransitIndex, hotRoutes: Set<string>): FeatureCollection {
+export function stopFeatures(index: TransitIndex, hotRoutes: Set<string>, pattern?: PatternInfo): FeatureCollection {
   const hot = new Set<string>();
   for (const rid of hotRoutes) {
-    for (const p of index.patternsByRoute.get(rid) ?? []) for (const s of p.stops) hot.add(s);
+    for (const p of patternsFor(index, rid, pattern)) for (const s of p.stops) hot.add(s);
   }
   const features: Feature<Point>[] = [];
   for (const s of index.stopsById.values()) {
