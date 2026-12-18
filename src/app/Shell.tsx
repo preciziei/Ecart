@@ -90,13 +90,14 @@ function NavRail() {
   const { pathname } = useLocation();
   const focus = useFocus();
   const { snapshot, index } = useData();
+  const menuHidden = useStore((s) => s.menuHidden);
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
   const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
   const items = [...NAV, { to: "/settings", icon: "settings" as IconName, label: "settings" as const, match: (p: string) => p.startsWith("/settings") }];
   return (
     <nav aria-label={t("menu")} className="z-30 flex w-20 shrink-0 flex-col items-center gap-3 bg-surface py-4">
-      {route ? (
+      {route && menuHidden ? (
         <button
           type="button"
           aria-label={t("showDetails")}
@@ -297,7 +298,6 @@ function MapControls({ desktop }: { desktop: boolean }) {
   const locating = useStore((s) => s.locating);
   const follow = useStore((s) => s.follow);
   const startFollow = useStore((s) => s.startFollow);
-  const menuHidden = useStore((s) => s.menuHidden);
   const onLocate = () => {
     if (me) flyTo(me.lat, me.lon, 15.5);
     requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
