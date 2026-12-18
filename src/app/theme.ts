@@ -86,7 +86,7 @@ const LS_ACCENT = "ecart.accent";
 /**
  * Applies the theme to the document. Returns whether dark mode is active.
  * `accent` (the Android system color) overrides the seed when Material You is on, and is cached for the next first paint.
- * `live` paints over both for the open vehicle and is never stored.
+ * `live` paints over both for the open vehicle or line and is never stored.
  */
 export function applyTheme(seed: string, mode: ThemeMode, accent: string | null = null, live: string | null = null): boolean {
   const dark = resolveDark(mode);

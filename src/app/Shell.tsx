@@ -378,16 +378,21 @@ export function Shell() {
   const setTrip = useStore((s) => s.setTrip);
   const { snapshot, index } = useData();
   const dynamicMapColor = useStore((s) => s.dynamicMapColor);
+  const dynamicLineColor = useStore((s) => s.dynamicLineColor);
   const setTrackAccent = useStore((s) => s.setTrackAccent);
   useEffect(() => {
     if (follow && follow !== focus.vehicleId) setFollow(null);
   }, [follow, focus.vehicleId, setFollow]);
   useEffect(() => {
-    const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
-    const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
-    const next = dynamicMapColor && route ? hexToCss(route.color) : null;
+    const vehicleRoute =
+      dynamicMapColor && focus.vehicleId && index
+        ? index.routesById.get(snapshot?.vehicles.find((v) => v.id === focus.vehicleId)?.r ?? "")
+        : undefined;
+    const lineRoute = dynamicLineColor && focus.lineId && index ? index.routesById.get(focus.lineId) : undefined;
+    const route = vehicleRoute ?? lineRoute;
+    const next = route ? hexToCss(route.color) : null;
     if (useStore.getState().trackAccent !== next) setTrackAccent(next);
-  }, [dynamicMapColor, focus.vehicleId, snapshot, index, setTrackAccent]);
+  }, [dynamicMapColor, dynamicLineColor, focus.vehicleId, focus.lineId, snapshot, index, setTrackAccent]);
   // A different vehicle (or none) starts with its menu open and no trip carried over.
   useEffect(() => {
     setMenuHidden(false);

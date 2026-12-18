@@ -49,6 +49,8 @@ interface State {
   showIdleLines: boolean;
   /** Recolor the app and map from the open vehicle's line. On by default. */
   dynamicMapColor: boolean;
+  /** Recolor the app and map from the open line. On by default. */
+  dynamicLineColor: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -71,6 +73,7 @@ interface State {
   setShowGarage: (b: boolean) => void;
   setShowIdleLines: (b: boolean) => void;
   setDynamicMapColor: (b: boolean) => void;
+  setDynamicLineColor: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -80,7 +83,7 @@ interface State {
   follow: string | null;
   /** The vehicle sheet is closed while following, until the line badge opens it again. */
   menuHidden: boolean;
-  /** Live theme override while a vehicle is open. Not persisted. */
+  /** Live theme override while a vehicle or line is open. Not persisted. */
   trackAccent: string | null;
   trip: Trip | null;
   me: Me | null;
@@ -124,6 +127,7 @@ export const useStore = create<State>()(
       showGarage: false,
       showIdleLines: false,
       dynamicMapColor: true,
+      dynamicLineColor: true,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -165,6 +169,7 @@ export const useStore = create<State>()(
       setShowGarage: (showGarage) => set({ showGarage }),
       setShowIdleLines: (showIdleLines) => set({ showIdleLines }),
       setDynamicMapColor: (dynamicMapColor) => set({ dynamicMapColor }),
+      setDynamicLineColor: (dynamicLineColor) => set({ dynamicLineColor }),
 
       dark: false,
       systemAccent: null,
@@ -212,6 +217,7 @@ export const useStore = create<State>()(
         showGarage: s.showGarage,
         showIdleLines: s.showIdleLines,
         dynamicMapColor: s.dynamicMapColor,
+        dynamicLineColor: s.dynamicLineColor,
       }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },

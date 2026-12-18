@@ -91,6 +91,8 @@ function PresetBar() {
     setName("");
   };
 
+  if (!presets.length && !selected.length) return null;
+
   return (
     <div className="flex flex-col gap-3 px-4 pb-2">
       {presets.length > 0 && (
@@ -154,7 +156,6 @@ function PresetBar() {
           </Button>
         </form>
       )}
-      {!presets.length && !selected.length && <p className="text-sm text-on-surface-variant">{t("presetsEmpty")}</p>}
     </div>
   );
 }
