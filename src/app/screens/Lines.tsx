@@ -5,9 +5,10 @@ import { useData } from "../data";
 import { Icon } from "../icons";
 import { useT, type Key } from "../i18n";
 import { onColor, hexToCss, routeKind, type RouteKind } from "../lib/format";
+import { haptic } from "../native/haptics";
 import { paths } from "../routes";
 import { useStore } from "../store";
-import { Button, PanelHeader, SectionTitle, cx } from "../ui";
+import { Button, PanelHeader, SectionTitle, cx, toast } from "../ui";
 
 const KIND_LABEL: Record<RouteKind, Key> = { tram: "tram", trolleybus: "trolleybus", bus: "bus" };
 const KIND_ORDER: RouteKind[] = ["tram", "trolleybus", "bus"];
@@ -72,7 +73,14 @@ function PresetBar() {
   const setSelected = useStore((s) => s.setSelected);
   const savePreset = useStore((s) => s.savePreset);
   const deletePreset = useStore((s) => s.deletePreset);
+  const restorePresets = useStore((s) => s.restorePresets);
   const clear = useStore((s) => s.clearSelected);
+  const removePreset = (id: string) => {
+    const prev = presets;
+    haptic("light");
+    deletePreset(id);
+    toast(t("removed"), { label: t("undo"), onClick: () => restorePresets(prev) });
+  };
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
 
@@ -103,9 +111,9 @@ function PresetBar() {
                 </button>
                 <button
                   type="button"
-                  aria-label={`${t("clear")} ${p.name}`}
+                  aria-label={t("deletePreset", { name: p.name })}
                   className="state grid h-8 w-8 place-items-center border-l border-outline text-on-surface-variant"
-                  onClick={() => deletePreset(p.id)}
+                  onClick={() => removePreset(p.id)}
                 >
                   <Icon name="close" size={16} />
                 </button>

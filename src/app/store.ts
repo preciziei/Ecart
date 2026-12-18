@@ -56,6 +56,7 @@ interface State {
   clearSelected: () => void;
   savePreset: (name: string) => void;
   deletePreset: (id: string) => void;
+  restorePresets: (list: Preset[]) => void;
   toggleFavorite: (stopId: string) => void;
   pushRecent: (stopId: string) => void;
   removeRecent: (stopId: string) => void;
@@ -143,6 +144,7 @@ export const useStore = create<State>()(
               },
         ),
       deletePreset: (id) => set((s) => ({ presets: s.presets.filter((p) => p.id !== id) })),
+      restorePresets: (list) => set({ presets: list }),
       toggleFavorite: (stopId) => {
         haptic();
         set((s) => ({

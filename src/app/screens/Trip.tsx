@@ -64,7 +64,7 @@ function BigEta({ sec }: { sec: number | undefined }) {
   );
 }
 
-function LineButton({ route, plain = false }: { route: RouteInfo | undefined; plain?: boolean }) {
+function LineButton({ route }: { route: RouteInfo | undefined }) {
   const t = useT();
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   return (
@@ -74,7 +74,7 @@ function LineButton({ route, plain = false }: { route: RouteInfo | undefined; pl
       onClick={() => setMenuHidden(false)}
       className="state grid h-12 min-w-12 shrink-0 place-items-center rounded-2xl px-1 text-primary"
     >
-      {route && !plain ? <LineBadge route={route} size="lg" /> : <Icon name="bus" />}
+      {route ? <LineBadge route={route} size="lg" /> : <Icon name="bus" />}
     </button>
   );
 }
@@ -414,8 +414,8 @@ export function TripBar() {
   } else if (!pattern) {
     body = (
       <div className="flex items-center gap-1 py-1 pr-1 pl-1">
-        <LineButton route={route} />
-        <p className="min-w-0 flex-1 truncate px-2 text-sm text-on-surface-variant">{t("noRouteData")}</p>
+        <LineButton route={route ? { ...route, short: "?" } : undefined} />
+        <p className="min-w-0 flex-1 px-2 text-sm leading-snug text-on-surface-variant">{t("routeUnknown")}</p>
         {exit}
       </div>
     );
@@ -519,14 +519,13 @@ export function TripBar() {
     body = (
       <div className="py-1 pr-1 pl-1">
         <div className="flex items-center gap-1">
-          <LineButton route={route} plain />
           <button
             type="button"
             onClick={openFrom}
             className="state flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full px-2 text-left text-on-surface"
           >
             <Icon name="search" />
-            <span className="truncate text-base">{t("pickStart")}</span>
+            <span className="truncate text-base font-bold">{t("pickStart")}</span>
           </button>
           {exit}
         </div>

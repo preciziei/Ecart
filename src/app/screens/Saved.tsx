@@ -45,6 +45,14 @@ export function SavedScreen() {
   };
   const presets = useStore((s) => s.presets);
   const setSelected = useStore((s) => s.setSelected);
+  const deletePreset = useStore((s) => s.deletePreset);
+  const restorePresets = useStore((s) => s.restorePresets);
+  const removePreset = (id: string) => {
+    const prev = presets;
+    haptic("light");
+    deletePreset(id);
+    toast(t("removed"), { label: t("undo"), onClick: () => restorePresets(prev) });
+  };
 
   return (
     <div className="pb-4">
@@ -59,22 +67,26 @@ export function SavedScreen() {
         <>
           <SectionTitle>{t("presets")}</SectionTitle>
           {presets.map((p) => (
-            <ListItem
-              key={p.id}
-              title={p.name}
-              subtitle={
-                <span className="flex flex-wrap gap-1 pt-1">
-                  {p.routes.map((rid) => {
-                    const r = index?.routesById.get(rid);
-                    return r ? <LineBadge key={rid} route={r} size="sm" /> : null;
-                  })}
-                </span>
-              }
-              onClick={() => {
-                setSelected(p.routes);
-                navigate("/");
-              }}
-            />
+            <SwipeToDismiss key={p.id} onDismiss={() => removePreset(p.id)}>
+              <ListItem
+                title={p.name}
+                subtitle={
+                  <span className="flex flex-wrap gap-1 pt-1">
+                    {p.routes.map((rid) => {
+                      const r = index?.routesById.get(rid);
+                      return r ? <LineBadge key={rid} route={r} size="sm" /> : null;
+                    })}
+                  </span>
+                }
+                onClick={() => {
+                  setSelected(p.routes);
+                  navigate("/");
+                }}
+                trailingAction={
+                  <IconButton icon="close" label={t("deletePreset", { name: p.name })} size={20} onClick={() => removePreset(p.id)} />
+                }
+              />
+            </SwipeToDismiss>
           ))}
         </>
       )}

@@ -45,6 +45,14 @@ test("saves a set of lines and reapplies it", async ({ page }) => {
   await page.getByRole("button", { name: "Commute", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("group", { name: "Selected lines" }).getByRole("checkbox")).toHaveCount(2);
+
+  await page.goto("/saved");
+  const set = page.getByRole("button", { name: /^Commute/ });
+  await expect(set).toBeVisible();
+  await page.getByRole("button", { name: "Delete Commute" }).click();
+  await expect(set).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(set).toBeVisible();
 });
 
 test("search ignores diacritics and opens a stop with arrivals", async ({ page }) => {
@@ -71,7 +79,6 @@ test("opens a vehicle from the stop board and shows speed and next stops", async
   await page.getByRole("button", { name: "Follow" }).click();
   await expect(page.getByRole("button", { name: "Following" })).toHaveCount(0);
   await expect(page.getByText("Speed", { exact: true })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Show vehicle details" }).first()).toBeVisible();
   await page.getByRole("button", { name: "Where do you board?" }).click();
   await expect(page.getByRole("searchbox", { name: "Search stops" })).toBeVisible();
   await page.getByRole("list", { name: "Stops" }).getByRole("button").first().click();
