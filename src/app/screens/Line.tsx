@@ -7,7 +7,7 @@ import { useT } from "../i18n";
 import { hexToCss } from "../lib/format";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
-import { IconButton, LineBadge, PanelHeader, Segmented } from "../ui";
+import { IconButton, LineBadge, PanelHeader, Segmented, kindIcon } from "../ui";
 import { EtaText } from "./common";
 
 /** One pattern per direction: the one that serves the most stops. */
@@ -111,7 +111,7 @@ export function LineScreen() {
                           style={{ background: color, color: "#fff" }}
                           title={`${Math.round(frac * 100)}%`}
                         >
-                          <Icon name="bus" size={18} />
+                          <Icon name={kindIcon(route.type)} size={18} />
                         </span>
                       </span>
                       <span className="min-w-0 flex-1 text-sm text-on-surface-variant">

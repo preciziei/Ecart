@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { HealthInfo } from "../../src/worker/live-feed";
 import type { LiveSnapshot, StaticBundle } from "../../src/shared/types";
 
@@ -73,7 +73,64 @@ describe("api", () => {
     expect(await res.json()).toEqual({ error: "not_found" });
   });
 
-  it("allows the Android app origin via CORS and answers preflight", async () => {
+  describe("geocode", () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  afterEach(() => {
+    globalThis.fetch = original;
+    calls = 0;
+  });
+
+  function mockPhoton() {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("photon.komoot.io")) {
+        calls += 1;
+        return new Response(
+          JSON.stringify({
+            features: [
+              { geometry: { coordinates: [27.59, 47.16] }, properties: { name: "Palas", city: "Iași" } },
+              { geometry: { coordinates: [26.1, 44.43] }, properties: { name: "Unirii", city: "București" } },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return original(input, init);
+    }) as typeof fetch;
+  }
+
+  it("returns places inside Iași and caches the upstream call", async () => {
+    mockPhoton();
+    const first = await get("/api/geocode?q=Palas&lat=47.16&lon=27.58");
+    expect(first.status).toBe(200);
+    const body = (await first.json()) as { results: { name: string }[] };
+    expect(body.results.map((r) => r.name)).toEqual(["Palas"]);
+    const second = await get("/api/geocode?q=palas&lat=47.161&lon=27.581");
+    expect(second.status).toBe(200);
+    await second.arrayBuffer();
+    expect(calls).toBe(1);
+  });
+
+  it("answers an empty query without calling upstream and limits a noisy client", async () => {
+    mockPhoton();
+    const empty = await get("/api/geocode?q=a");
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ results: [] });
+    expect(calls).toBe(0);
+    const headers = { "CF-Connecting-IP": "203.0.113.9" };
+    for (let i = 0; i < 30; i++) {
+      const res = await get(`/api/geocode?q=rate${i}`, headers);
+      expect(res.status).toBe(200);
+      await res.arrayBuffer();
+    }
+    const blocked = await get("/api/geocode?q=rate-more", headers);
+    expect(blocked.status).toBe(429);
+    await blocked.arrayBuffer();
+  });
+});
+
+it("allows the Android app origin via CORS and answers preflight", async () => {
     const res = await get("/api/live", { Origin: "https://localhost" });
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://localhost");
     await res.arrayBuffer();

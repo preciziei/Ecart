@@ -32,6 +32,7 @@ export function SavedScreen() {
   const navigate = useNavigate();
   const { index } = useData();
   const favorites = useStore((s) => s.favorites);
+  const places = useStore((s) => s.places);
   const allRecents = useStore((s) => s.recentStops);
   const recents = allRecents.filter((id) => !favorites.includes(id));
   const removeRecent = useStore((s) => s.removeRecent);
@@ -57,6 +58,31 @@ export function SavedScreen() {
   return (
     <div className="pb-4">
       <PanelHeader title={t("saved")} />
+      {places.length > 0 && (
+        <>
+          <SectionTitle>{t("places")}</SectionTitle>
+          {places.map((p) => (
+            <ListItem
+              key={p.slot}
+              leading={<Icon name={p.slot === "home" ? "home" : "work"} className="text-primary" />}
+              title={t(p.slot)}
+              subtitle={p.name}
+              onClick={() => {
+                useStore.getState().setDestination({ name: p.name, lat: p.lat, lon: p.lon });
+                navigate("/search");
+              }}
+              trailingAction={
+                <IconButton
+                  icon="close"
+                  label={t("clear")}
+                  size={20}
+                  onClick={() => useStore.getState().clearPlace(p.slot)}
+                />
+              }
+            />
+          ))}
+        </>
+      )}
       <SectionTitle>{t("favorites")}</SectionTitle>
       {favorites.length === 0 && <p className="px-4 py-3 text-on-surface-variant">{t("noFavorites")}</p>}
       {favorites.map((id) => (

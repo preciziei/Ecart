@@ -5,26 +5,34 @@ import { hexToCss, onColor } from "./lib/format";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
+export function kindIcon(type: number | undefined): IconName {
+  if (type === 0) return "tram";
+  if (type === 11) return "trolley";
+  return "bus";
+}
+
 /** Line number in its route color. `dim` is a line with nothing running: outline instead of the line color. */
 export function LineBadge({
   route,
   size = "md",
   dim = false,
 }: {
-  route: Pick<RouteInfo, "short" | "color">;
+  route: Pick<RouteInfo, "short" | "color"> & { type?: number };
   size?: "sm" | "md" | "lg";
   dim?: boolean;
 }) {
   const sizes = { sm: "h-5 min-w-7 px-1.5 text-[11px]", md: "h-7 min-w-9 px-2 text-sm", lg: "h-9 min-w-12 px-3 text-lg" };
+  const glyph = size === "sm" || route.type == null ? null : kindIcon(route.type);
   return (
     <span
-      className={cx("inline-flex shrink-0 items-center justify-center rounded-lg font-bold leading-none tabular-nums", sizes[size])}
+      className={cx("inline-flex shrink-0 items-center justify-center gap-1 rounded-lg font-bold leading-none tabular-nums", sizes[size])}
       style={
         dim
           ? { background: "var(--md-outline)", color: "var(--md-surface)" }
           : { background: hexToCss(route.color), color: onColor(route.color) }
       }
     >
+      {glyph && <Icon name={glyph} size={size === "lg" ? 16 : 12} />}
       {route.short}
     </span>
   );
@@ -223,7 +231,7 @@ export function ListItem({
       {leading && <span className="grid min-w-10 shrink-0 place-items-center">{leading}</span>}
       <span className="min-w-0 flex-1 text-left">
         <span className="block truncate text-base text-on-surface">{title}</span>
-        {subtitle && <span className="block truncate text-sm text-on-surface-variant">{subtitle}</span>}
+        {subtitle && <span className="line-clamp-2 text-sm text-on-surface-variant">{subtitle}</span>}
       </span>
       {trailing && <span className="shrink-0 text-sm text-on-surface-variant">{trailing}</span>}
     </>

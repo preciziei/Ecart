@@ -8,7 +8,7 @@ import { paths, useBack } from "../routes";
 import { useStore } from "../store";
 import { isGarageRoute, isUnknownRoute } from "../lib/format";
 import { Icon } from "../icons";
-import { IconButton, LineBadge, ListItem, PanelHeader, SectionTitle, toast } from "../ui";
+import { Button, IconButton, LineBadge, ListItem, PanelHeader, SectionTitle, toast } from "../ui";
 import { ArrivalRow, StopTitle, groupByRoute, useArrivals } from "./common";
 
 export function shareLink(title: string, path: string, copied: string) {
@@ -88,6 +88,20 @@ export function StopScreen() {
           </>
         }
       />
+      {stop && (
+        <div className="px-4 pb-2">
+          <Button
+            icon="nearMe"
+            className="w-full"
+            onClick={() => {
+              useStore.getState().setDestination({ name: stop.name, lat: stop.lat, lon: stop.lon, stopId: id });
+              navigate("/search");
+            }}
+          >
+            {t("directions")}
+          </Button>
+        </div>
+      )}
       <SectionTitle>{t("departures")}</SectionTitle>
       {groups.length === 0 && <p className="px-4 py-6 text-on-surface-variant">{t("noArrivals")}</p>}
       <div className="flex flex-col gap-3 px-3">

@@ -1,8 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { etaSeconds, stopIndexFrom, suggestBoarding, tripProgress } from "../../src/shared/trip";
+import { etaSeconds, stopIndexFrom, suggestBoarding, tripProgress, tripShouldEnd, TRIP_ARRIVED_HOLD_MS, TRIP_MISSING_MS, visitIndex } from "../../src/shared/trip";
 
 const stops = ["a", "b", "c", "d", "e", "a"];
 const pattern = { stops };
+
+describe("visitIndex", () => {
+  it("uses the upcoming visit and falls back to the one just passed", () => {
+    expect(visitIndex(stops, "a", 1)).toBe(5);
+    expect(visitIndex(stops, "b", 3)).toBe(1);
+    expect(visitIndex(stops, "z", 1)).toBe(-1);
+  });
+});
+
+describe("tripShouldEnd", () => {
+  const now = 1_000_000;
+
+  it("holds the arrived state, then ends", () => {
+    expect(tripShouldEnd({ phase: "arrived", arrivedAt: now, missingSince: null, now })).toBe(false);
+    expect(tripShouldEnd({ phase: "arrived", arrivedAt: now - TRIP_ARRIVED_HOLD_MS, missingSince: null, now })).toBe(true);
+    expect(tripShouldEnd({ phase: "riding", arrivedAt: now - TRIP_ARRIVED_HOLD_MS, missingSince: null, now })).toBe(false);
+  });
+
+  it("ends once the vehicle has been missing long enough", () => {
+    expect(tripShouldEnd({ phase: null, arrivedAt: null, missingSince: now - 1000, now })).toBe(false);
+    expect(tripShouldEnd({ phase: null, arrivedAt: null, missingSince: now - TRIP_MISSING_MS, now })).toBe(true);
+  });
+});
 
 describe("stopIndexFrom", () => {
   it("finds the upcoming visit on a loop and ignores the one already passed", () => {

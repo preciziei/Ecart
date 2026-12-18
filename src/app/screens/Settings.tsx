@@ -6,6 +6,8 @@ import { checkForUpdate, useUpdate } from "../native/updater";
 import { isNative } from "../platform";
 import { useStore, type Lang } from "../store";
 import { SEEDS, type ThemeMode } from "../theme";
+import { ensureTripPermission } from "../native/trip-notify";
+import { EcartNative } from "../native/bridge";
 import { Button, ListItem, PanelHeader, SectionTitle, Segmented, cx } from "../ui";
 
 interface InstallEvent extends Event {
@@ -119,6 +121,8 @@ export function SettingsScreen() {
   const setShowIdleLines = useStore((s) => s.setShowIdleLines);
   const autoPan = useStore((s) => s.autoPan);
   const setAutoPan = useStore((s) => s.setAutoPan);
+  const tripNotify = useStore((s) => s.tripNotify);
+  const setTripNotify = useStore((s) => s.setTripNotify);
   const dynamicMapColor = useStore((s) => s.dynamicMapColor);
   const setDynamicMapColor = useStore((s) => s.setDynamicMapColor);
   const dynamicLineColor = useStore((s) => s.dynamicLineColor);
@@ -209,6 +213,23 @@ export function SettingsScreen() {
       </div>
 
       <SectionTitle>{t("map")}</SectionTitle>
+      <Switch
+        checked={tripNotify}
+        onChange={(on) => {
+          setTripNotify(on);
+          if (on) void ensureTripPermission();
+        }}
+        label={t("tripNotify")}
+      />
+      <p className="px-4 pb-2 text-sm text-on-surface-variant">{t("tripNotifyHint")}</p>
+      <p className="px-4 pb-2 text-sm text-on-surface-variant">{t("batteryHint")}</p>
+      {isNative && (
+        <div className="px-4 pb-2">
+          <Button variant="tonal" icon="settings" onClick={() => void EcartNative.openAppSettings().catch(() => undefined)}>
+            {t("notificationSettings")}
+          </Button>
+        </div>
+      )}
       <Switch checked={autoPan} onChange={setAutoPan} label={t("autoPan")} />
       <Switch checked={dynamicLineColor} onChange={setDynamicLineColor} label={t("dynamicLineColor")} />
       <Switch checked={dynamicMapColor} onChange={setDynamicMapColor} label={t("dynamicMapColor")} />

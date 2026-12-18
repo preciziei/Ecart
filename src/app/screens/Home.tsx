@@ -5,29 +5,47 @@ import { useT } from "../i18n";
 import { useStore } from "../store";
 import { FilterChip, IconButton, LineBadge } from "../ui";
 
-/** Tap target that opens the search screen, shaped like an M3 search bar. */
-export function SearchPill() {
+/** One search field over the map. Settings sits beside it on a phone; the rail has it on desktop. */
+export function TopBar({ desktop }: { desktop: boolean }) {
   const t = useT();
   const navigate = useNavigate();
+  const selected = useStore((s) => s.selected);
+  const openSearch = () => {
+    useStore.getState().setDestination(null);
+    navigate("/search");
+  };
   return (
-    <div className="flex h-14 items-center rounded-full bg-surface-container-high pl-1 pr-1 shadow-elev2">
+    <div className="flex items-center gap-2">
       <button
         type="button"
-        onClick={() => navigate("/search")}
-        className="state flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full pl-4 text-left text-on-surface-variant"
-        aria-label={t("search")}
+        onClick={openSearch}
+        className="state flex h-14 min-w-0 flex-1 items-center gap-3 rounded-full bg-surface-container-high px-5 text-left text-on-surface-variant shadow-elev2"
+        aria-label={t("whereTo")}
       >
         <Icon name="search" />
-        <span className="truncate text-base">{t("searchPlaceholder")}</span>
+        <span className="truncate text-base">{t("whereTo")}</span>
       </button>
-      <IconButton
-        icon="settings"
-        label={t("settings")}
-        onClick={() => {
-          useStore.getState().setPanel("expanded");
-          navigate("/settings");
-        }}
-      />
+      {selected.length > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate("/lines")}
+          aria-label={t("filtered")}
+          className="state grid size-14 shrink-0 place-items-center rounded-full bg-secondary-container text-sm font-bold text-on-secondary-container tabular-nums shadow-elev2"
+        >
+          {selected.length}
+        </button>
+      )}
+      {!desktop && (
+        <IconButton
+          icon="settings"
+          label={t("settings")}
+          className="bg-surface-container-high shadow-elev2"
+          onClick={() => {
+            useStore.getState().setPanel("expanded");
+            navigate("/settings");
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
 import { haversine } from "../../shared/geo";
-import { etaSeconds, stopIndexFrom, suggestBoarding, tripProgress, type TripPhase } from "../../shared/trip";
+import { etaSeconds, stopIndexFrom, suggestBoarding, type TripPhase } from "../../shared/trip";
 import type { RouteInfo } from "../../shared/types";
 import { useData, useMediaQuery, useNow } from "../data";
-import { Icon } from "../icons";
+import { Icon, type IconName } from "../icons";
 import { useT } from "../i18n";
-import { etaMinutes, fmtDist, fmtEta, hexToCss, norm, onColor } from "../lib/format";
+import { etaMinutes, fmtDist, fmtEta, hexToCss, norm, onColor, routeKind } from "../lib/format";
 import { useBackHandler } from "../native/back";
 import { haptic } from "../native/haptics";
-import { useFocus } from "../routes";
+import { paths } from "../routes";
 import { requestLocation, useStore, type Lang } from "../store";
+import { useActiveTrip } from "../trip-state";
 import { Button, IconButton, LineBadge } from "../ui";
 import { EtaText } from "./common";
 
@@ -19,16 +21,6 @@ const ART_H = 40;
 const TRACK_Y = 20;
 const PAD = 16;
 const WAVE = 32;
-
-/** Upcoming visit of a stop, or the one just passed when the vehicle is already beyond it. */
-function visitIndex(stops: readonly string[], stopId: string, minIdx: number): number {
-  const ahead = stopIndexFrom(stops, stopId, minIdx);
-  if (ahead >= 0) return ahead;
-  for (let i = Math.min(minIdx, stops.length) - 1; i >= 0; i--) {
-    if (stops[i] === stopId) return i;
-  }
-  return -1;
-}
 
 function stopsAhead(stops: readonly string[], minIdx: number): { id: string; index: number }[] {
   const seen = new Set<string>();
@@ -63,17 +55,18 @@ function BigEta({ sec }: { sec: number | undefined }) {
   );
 }
 
-function LineButton({ route }: { route: RouteInfo | undefined }) {
+function LineButton({ route, vehicleId }: { route: RouteInfo | undefined; vehicleId?: string }) {
   const t = useT();
-  const setMenuHidden = useStore((s) => s.setMenuHidden);
+  const navigate = useNavigate();
+  const icon: IconName = route ? (routeKind(route) === "tram" ? "tram" : routeKind(route) === "trolleybus" ? "trolley" : "bus") : "bus";
   return (
     <button
       type="button"
       aria-label={t("showDetails")}
-      onClick={() => setMenuHidden(false)}
+      onClick={() => vehicleId && navigate(paths.vehicle(vehicleId))}
       className="state grid h-12 min-w-12 shrink-0 place-items-center rounded-2xl px-1 text-primary"
     >
-      {route ? <LineBadge route={route} size="lg" /> : <Icon name="bus" />}
+      {route ? <LineBadge route={route} size="lg" /> : <Icon name={icon} />}
     </button>
   );
 }
@@ -295,32 +288,30 @@ function StopPicker({
   return desktop ? body : createPortal(body, document.body);
 }
 
-/** Search-style bar for boarding and destination while a vehicle is open. */
-export function TripBar() {
+/** Boarding and destination for the active trip. Stays mounted from the trip pill on every screen. */
+export function TripCard() {
   const t = useT();
   const desktop = useMediaQuery("(min-width: 840px)");
-  const focus = useFocus();
-  const { snapshot, index, bundle } = useData();
+  const view = useActiveTrip();
+  const { snapshot, index } = useData();
   const now = useNow();
   const lang = useStore((s) => s.lang);
   const me = useStore((s) => s.me);
   const locError = useStore((s) => s.locError);
-  const trip = useStore((s) => s.trip);
-  const setTrip = useStore((s) => s.setTrip);
+  const patchTrip = useStore((s) => s.patchTrip);
+  const endTrip = useStore((s) => s.endTrip);
   const [picker, setPicker] = useState<"from" | "to" | null>(null);
   const phaseSeen = useRef<TripPhase | null>(null);
 
-  const id = focus.vehicleId;
-  const v = id && snapshot ? snapshot.vehicles.find((x) => x.id === id) : undefined;
-  const route = v && index ? index.routesById.get(v.r) : undefined;
-  const pattern = v && bundle && v.p >= 0 ? bundle.patterns[v.p] : undefined;
-  const mine = trip?.vehicleId === v?.id ? trip : null;
-  const fromId = mine?.from ?? null;
-  const toId = mine?.to ?? null;
-  const fromIdx = v && pattern && fromId ? visitIndex(pattern.stops, fromId, v.ni) : -1;
-  const toIdx = pattern && toId && fromIdx >= 0 ? stopIndexFrom(pattern.stops, toId, fromIdx + 1) : -1;
-  const age = v ? Math.max(0, (now - v.ts) / 1000) : 0;
-  const progress = v && pattern && fromIdx >= 0 ? tripProgress(v, pattern, fromIdx, toIdx, age) : null;
+  const trip = view.trip;
+  const v = view.vehicle;
+  const route = view.route;
+  const pattern = view.pattern;
+  const fromId = trip?.from ?? null;
+  const toId = trip?.to ?? null;
+  const fromIdx = view.fromIdx;
+  const toIdx = view.toIdx;
+  const progress = view.progress;
   const suggestion =
     v && pattern && index && me && !fromId ? suggestBoarding(v.ni, pattern.stops, index.stopsById, me) : null;
 
@@ -350,24 +341,21 @@ export function TripBar() {
     });
   }, [picker, v, pattern, index, fromIdx, now, me]);
 
-  if (!id) return null;
+  if (!trip) return null;
 
   const pickFrom = (stopId: string) => {
     if (!v || !pattern) return;
     const idx = stopIndexFrom(pattern.stops, stopId, v.ni);
     const keepTo = toId && idx >= 0 && stopIndexFrom(pattern.stops, toId, idx + 1) >= 0 ? toId : null;
-    setTrip({ vehicleId: v.id, from: stopId, to: keepTo });
+    patchTrip({ from: stopId, to: keepTo, patternKey: pattern.key, arrivedAt: null });
     setPicker(null);
   };
   const pickTo = (stopId: string) => {
-    if (!v) return;
-    setTrip({ vehicleId: v.id, from: fromId, to: stopId });
+    if (!v || !pattern) return;
+    patchTrip({ to: stopId, patternKey: pattern.key, arrivedAt: null });
     setPicker(null);
   };
-  const clearTrip = () => {
-    if (!v) return;
-    setTrip({ vehicleId: v.id, from: null, to: null });
-  };
+  const clearTrip = () => endTrip();
   const openFrom = () => {
     if (!me) requestLocation();
     setPicker("from");
@@ -377,7 +365,7 @@ export function TripBar() {
   if (!v || !index) {
     body = (
       <div className="flex items-center gap-1 py-1 pr-1 pl-1">
-        <LineButton route={route} />
+        <LineButton route={route} vehicleId={trip.vehicleId} />
         <p className="min-w-0 flex-1 truncate px-2 text-sm text-on-surface-variant">
           {snapshot ? t("vehicleNotFound") : t("loadingData")}
         </p>
@@ -386,7 +374,7 @@ export function TripBar() {
   } else if (!pattern) {
     body = (
       <div className="flex items-center gap-1 py-1 pr-1 pl-1">
-        <LineButton route={route ? { ...route, short: "?" } : undefined} />
+        <LineButton route={route ? { ...route, short: "?" } : undefined} vehicleId={trip.vehicleId} />
         <p className="min-w-0 flex-1 px-2 text-sm leading-snug text-on-surface-variant">{t("routeUnknown")}</p>
       </div>
     );
@@ -406,7 +394,7 @@ export function TripBar() {
     body = (
       <div className="p-2">
         <div className="flex items-start gap-1">
-          <LineButton route={route} />
+          <LineButton route={route} vehicleId={v?.id} />
           <button type="button" onClick={() => setPicker("to")} className="state min-w-0 flex-1 rounded-2xl px-2 py-1 text-left">
             <h2 className="truncate text-lg font-medium text-on-surface">{t("toStop", { x: toName })}</h2>
             {progress.secsToDest != null && (
@@ -437,7 +425,7 @@ export function TripBar() {
         </button>
         <div className="px-1">
           <Button variant="text" onClick={clearTrip}>
-            {t("clearTrip")}
+            {t("stopTrip")}
           </Button>
         </div>
       </div>
@@ -446,7 +434,7 @@ export function TripBar() {
     body = (
       <div className="p-2">
         <div className="flex items-center gap-1">
-          <LineButton route={route} />
+          <LineButton route={route} vehicleId={v?.id} />
           <p className="min-w-0 flex-1 px-2 text-sm text-on-surface">{t("passedStop", { x: fromName })}</p>
         </div>
         <div className="px-2 pt-1">
@@ -462,7 +450,7 @@ export function TripBar() {
     body = (
       <div className="p-2">
         <div className="flex items-center gap-1">
-          <LineButton route={route} />
+          <LineButton route={route} vehicleId={v?.id} />
           <button type="button" onClick={openFrom} className="state min-w-0 flex-1 rounded-2xl px-2 py-1 text-left">
             <BigEta sec={progress.secsToBoard} />
             <p className="truncate text-sm text-on-surface-variant">
@@ -477,7 +465,7 @@ export function TripBar() {
             </Button>
           )}
           <Button variant="text" onClick={clearTrip}>
-            {t("clearTrip")}
+            {t("stopTrip")}
           </Button>
         </div>
       </div>

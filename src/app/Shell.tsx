@@ -7,12 +7,13 @@ import { MapView, flyTo, zoomMap } from "./MapView";
 import { useBackHandler } from "./native/back";
 import { haptic } from "./native/haptics";
 import { useFocus } from "./routes";
-import { SearchPill, SelectedChips } from "./screens/Home";
-import { TripBar } from "./screens/Trip";
+import { RouteBoundary } from "./boundary";
+import { TopBar } from "./screens/Home";
+import { ExploreScreen } from "./screens/Explore";
 import { LineScreen } from "./screens/Line";
 import { LinesScreen } from "./screens/Lines";
-import { StationsScreen } from "./screens/Stations";
-import { VehiclesScreen } from "./screens/Vehicles";
+import { TripPill } from "./TripPill";
+import { TripRuntime } from "./TripRuntime";
 import { SavedScreen } from "./screens/Saved";
 import { SearchScreen } from "./screens/Search";
 import { PhotosScreen } from "./screens/Photos";
@@ -21,8 +22,8 @@ import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
 import { COLLAPSED_PX, detentVisible, settleSheet, sheetDetents, type Detent } from "./sheet";
-import { Button, Fab, IconButton, LineBadge, Snackbar, cx } from "./ui";
-import { fmtAge, hexToCss, onColor } from "./lib/format";
+import { Button, Fab, IconButton, Snackbar, cx } from "./ui";
+import { fmtAge, hexToCss } from "./lib/format";
 
 const DETAIL = /^\/(line|stop|vehicle|settings)(\/|$)/;
 const SHEET_EASE = "transform 0.28s cubic-bezier(0.2, 0, 0, 1)";
@@ -35,32 +36,20 @@ const NEXT_DETENT: Record<Detent, Detent> = {
 
 /** Active phone tab steps closed, half, full. Desktop toggles the side panel. A closed sheet opens when switching tabs. */
 function onNavClick(e: { preventDefault: () => void }, active: boolean, desktop: boolean) {
-  const { panel, setPanel, menuHidden, setMenuHidden } = useStore.getState();
+  const { panel, setPanel } = useStore.getState();
   if (active) {
     e.preventDefault();
-    if (!desktop && menuHidden) {
-      setMenuHidden(false);
-      setPanel("half");
-      return;
-    }
     setPanel(desktop ? (panel === "collapsed" ? "half" : "collapsed") : NEXT_DETENT[panel]);
     return;
   }
   if (panel === "collapsed") setPanel("half");
 }
 
-function showVehicleMenu() {
-  const { setMenuHidden, setPanel } = useStore.getState();
-  setMenuHidden(false);
-  setPanel("expanded");
-}
-
-type NavLabel = "vehicles" | "lines" | "stations" | "saved";
+type NavLabel = "explore" | "lines" | "saved";
 const NAV: { to: string; icon: IconName; label: NavLabel; match: (p: string) => boolean }[] = [
+  { to: "/", icon: "explore", label: "explore", match: (p) => p === "/" || p.startsWith("/stop/") || p.startsWith("/vehicle") },
   { to: "/lines", icon: "route", label: "lines", match: (p) => p.startsWith("/lines") || p.startsWith("/line/") },
-  { to: "/", icon: "bus", label: "vehicles", match: (p) => p === "/" || p.startsWith("/vehicle") },
-  { to: "/stations", icon: "stop", label: "stations", match: (p) => p.startsWith("/stations") },
-  { to: "/saved", icon: "bookmark", label: "saved", match: (p) => p.startsWith("/saved") || p.startsWith("/stop/") },
+  { to: "/saved", icon: "bookmark", label: "saved", match: (p) => p.startsWith("/saved") },
 ];
 
 const NAV_H = 80;
@@ -126,20 +115,23 @@ function useVisualViewport() {
 
 function Content() {
   return (
+    <RouteBoundary>
     <Routes>
-      <Route path="/" element={<VehiclesScreen />} />
+      <Route path="/" element={<ExploreScreen />} />
       <Route path="/lines" element={<LinesScreen />} />
       <Route path="/line/:id" element={<LineScreen />} />
       <Route path="/stop/:id" element={<StopScreen />} />
       <Route path="/vehicle/:id" element={<VehicleScreen />} />
-      <Route path="/stations" element={<StationsScreen />} />
-      <Route path="/nearby" element={<Navigate to="/stations" replace />} />
+      <Route path="/stations" element={<Navigate to="/" replace />} />
+      <Route path="/nearby" element={<Navigate to="/" replace />} />
+      <Route path="/vehicles" element={<Navigate to="/lines" replace />} />
       <Route path="/saved" element={<SavedScreen />} />
       <Route path="/search" element={<SearchScreen />} />
       <Route path="/settings" element={<SettingsScreen />} />
       <Route path="/settings/photos" element={<PhotosScreen />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </RouteBoundary>
   );
 }
 
@@ -148,48 +140,6 @@ function Content() {
 function NavBar() {
   const t = useT();
   const { pathname } = useLocation();
-  const focus = useFocus();
-  const { snapshot, index } = useData();
-  const menuHidden = useStore((s) => s.menuHidden);
-  const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
-  const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
-  // The sheet is hidden for a followed vehicle. The circle brings it back.
-  const showBadge = menuHidden && !!route;
-  // Keep the last line so the circle can shrink away with its number and color intact.
-  const badgeRef = useRef(route);
-  if (route) badgeRef.current = route;
-  const badgeRoute = route ?? badgeRef.current;
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!showBadge) {
-      setOpen(false);
-      return;
-    }
-    const id = requestAnimationFrame(() => setOpen(true));
-    return () => cancelAnimationFrame(id);
-  }, [showBadge]);
-  const item = (n: (typeof NAV)[number]) => {
-    const active = n.match(pathname);
-    return (
-      <NavLink
-        key={n.to}
-        to={n.to}
-        aria-current={active ? "page" : undefined}
-        onClick={(e) => onNavClick(e, active, false)}
-        className="flex min-w-0 flex-1 flex-col items-center gap-1 text-xs font-medium text-on-surface-variant"
-      >
-        <span
-          className={cx(
-            "state relative grid h-8 w-16 place-items-center rounded-full",
-            active && "bg-secondary-container text-on-secondary-container",
-          )}
-        >
-          <Icon name={n.icon} />
-        </span>
-        <span className={cx("max-w-full truncate", active && "text-on-surface")}>{t(n.label)}</span>
-      </NavLink>
-    );
-  };
   return (
     <nav
       aria-label={t("menu")}
@@ -197,32 +147,28 @@ function NavBar() {
       style={{ height: `calc(${NAV_H}px + var(--safe-bottom))`, paddingBottom: "var(--safe-bottom)" }}
     >
       <div className="flex items-center pt-3">
-        {NAV.slice(0, 2).map(item)}
-        <div
-          className={cx("flex min-w-0 shrink-0 items-center overflow-hidden", !open && "pointer-events-none")}
-          style={{ width: open ? 44 : 0, transition: "width 280ms cubic-bezier(0.2, 0, 0, 1)" }}
-        >
-          {badgeRoute && (
-            <button
-              type="button"
-              aria-label={t("showDetails")}
-              aria-hidden={!open}
-              tabIndex={open ? 0 : -1}
-              onClick={showVehicleMenu}
-              className="state grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold leading-none tabular-nums"
-              style={{
-                background: hexToCss(badgeRoute.color),
-                color: onColor(badgeRoute.color),
-                opacity: open ? 1 : 0,
-                transform: open ? "none" : "scale(0.6)",
-                transition: "transform 280ms cubic-bezier(0.2, 0, 0, 1), opacity 280ms cubic-bezier(0.2, 0, 0, 1)",
-              }}
+        {NAV.map((n) => {
+          const active = n.match(pathname);
+          return (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              aria-current={active ? "page" : undefined}
+              onClick={(e) => onNavClick(e, active, false)}
+              className="flex min-w-0 flex-1 flex-col items-center gap-1 text-xs font-medium text-on-surface-variant"
             >
-              {badgeRoute.short}
-            </button>
-          )}
-        </div>
-        {NAV.slice(2).map(item)}
+              <span
+                className={cx(
+                  "state relative grid h-8 w-16 place-items-center rounded-full",
+                  active && "bg-secondary-container text-on-secondary-container",
+                )}
+              >
+                <Icon name={n.icon} />
+              </span>
+              <span className={cx("max-w-full truncate", active && "text-on-surface")}>{t(n.label)}</span>
+            </NavLink>
+          );
+        })}
       </div>
     </nav>
   );
@@ -231,28 +177,12 @@ function NavBar() {
 function NavRail() {
   const t = useT();
   const { pathname } = useLocation();
-  const focus = useFocus();
-  const { snapshot, index } = useData();
-  const menuHidden = useStore((s) => s.menuHidden);
-  const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
-  const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
   const items = [...NAV, { to: "/settings", icon: "settings" as IconName, label: "settings" as const, match: (p: string) => p.startsWith("/settings") }];
   return (
     <nav aria-label={t("menu")} className="z-30 flex w-20 shrink-0 flex-col items-center gap-3 bg-surface py-4">
-      {route && menuHidden ? (
-        <button
-          type="button"
-          aria-label={t("showDetails")}
-          onClick={showVehicleMenu}
-          className="state mb-2 grid h-12 min-w-12 place-items-center rounded-2xl px-1"
-        >
-          <LineBadge route={route} size="lg" />
-        </button>
-      ) : (
-        <div className="mb-2 grid size-12 place-items-center rounded-2xl bg-primary text-on-primary" aria-hidden="true">
-          <Icon name="bus" />
-        </div>
-      )}
+      <div className="mb-2 grid size-12 place-items-center rounded-2xl bg-primary text-on-primary" aria-hidden="true">
+        <Icon name="explore" />
+      </div>
       {items.map((n, i) => {
         const active = n.match(pathname);
         return (
@@ -553,13 +483,17 @@ function SearchOverlay({ children, desktop }: { children: ReactNode; desktop: bo
   return (
     <section
       aria-label={t("search")}
-      className="search-in fixed z-20 flex flex-col overflow-hidden bg-surface-container-low"
+      className={cx("search-in fixed z-20 flex flex-col overflow-hidden bg-surface-container-low", desktop && "shadow-elev3")}
       style={{
-        top: box.top,
-        left: desktop ? "5rem" : 0,
-        right: 0,
-        height: `calc(${Math.max(0, box.height - cut)}px - ${reserveNav ? "var(--safe-bottom)" : "0px"})`,
-        paddingTop: box.top > 1 ? undefined : "var(--safe-top)",
+        top: desktop ? 12 : box.top,
+        left: desktop ? "5.75rem" : 0,
+        right: desktop ? "auto" : 0,
+        width: desktop ? "min(480px, calc(100% - 8rem))" : undefined,
+        height: desktop
+          ? "min(720px, calc(100dvh - 24px))"
+          : `calc(${Math.max(0, box.height - cut)}px - ${reserveNav ? "var(--safe-bottom)" : "0px"})`,
+        borderRadius: desktop ? 28 : undefined,
+        paddingTop: desktop || box.top > 1 ? undefined : "var(--safe-top)",
       }}
     >
       {children}
@@ -609,6 +543,7 @@ function StatusBanner() {
       role="status"
       className="fade-in flex w-fit max-w-full items-center gap-3 self-center rounded-full bg-inverse-surface py-2 pl-4 pr-2 text-sm text-inverse-on-surface shadow-elev3"
     >
+      <Icon name="warning" size={18} />
       <span>{msg}</span>
       {online && (
         <button type="button" onClick={refetch} className="state rounded-full px-3 py-1 font-medium text-inverse-primary">
@@ -674,6 +609,10 @@ function useShortcuts(desktop: boolean) {
           el.blur();
           return;
         }
+        if (pathname === "/search") {
+          navigate("/");
+          return;
+        }
         const { panel, setPanel } = useStore.getState();
         if (desktop) {
           if (panel !== "collapsed") {
@@ -693,9 +632,13 @@ function useShortcuts(desktop: boolean) {
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "/") {
         e.preventDefault();
+        useStore.getState().setDestination(null);
         navigate("/search");
-      } else if (e.key.toLowerCase() === "f" && focus.vehicleId) {
-        startFollow(focus.vehicleId);
+      } else if (e.key.toLowerCase() === "f") {
+        const id = useStore.getState().trip?.vehicleId ?? focus.vehicleId;
+        if (!id) return;
+        if (useStore.getState().follow === id) useStore.getState().setFollow(null);
+        else startFollow(id);
       } else if (e.key.toLowerCase() === "l") {
         requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
       }
@@ -722,20 +665,23 @@ export function Shell() {
   const safeBottom = useInset("--safe-bottom");
   useShortcuts(desktop);
 
-  // Reset a stale "follow" when leaving the vehicle it belongs to.
+  // Following another vehicle than the one on screen drops the camera lock. The trip itself stays.
   const focus = useFocus();
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
-  const menuHidden = useStore((s) => s.menuHidden);
-  const setMenuHidden = useStore((s) => s.setMenuHidden);
-  const setTrip = useStore((s) => s.setTrip);
+  const tripId = useStore((s) => s.trip?.vehicleId ?? null);
   const { snapshot, index } = useData();
   const dynamicMapColor = useStore((s) => s.dynamicMapColor);
   const dynamicLineColor = useStore((s) => s.dynamicLineColor);
   const setTrackAccent = useStore((s) => s.setTrackAccent);
   useEffect(() => {
-    if (follow && follow !== focus.vehicleId) setFollow(null);
+    if (follow && focus.vehicleId && follow !== focus.vehicleId) setFollow(null);
   }, [follow, focus.vehicleId, setFollow]);
+  const seenTrip = useRef<string | null>(null);
+  useEffect(() => {
+    if (tripId && tripId !== seenTrip.current && !desktop) setPanel("collapsed");
+    seenTrip.current = tripId;
+  }, [tripId, desktop, setPanel]);
   useEffect(() => {
     const vehicleRoute =
       dynamicMapColor && focus.vehicleId && index
@@ -750,13 +696,7 @@ export function Shell() {
   const setOpenStation = useStore((s) => s.setOpenStation);
   useEffect(() => {
     setOpenStation(null);
-    if (!pathname.startsWith("/vehicle/")) setMenuHidden(false);
-  }, [pathname, setOpenStation, setMenuHidden]);
-  // A different vehicle ends follow-hide. The panel detent is left as the user set it.
-  useEffect(() => {
-    setMenuHidden(false);
-    setTrip(null);
-  }, [focus.vehicleId, setMenuHidden, setTrip]);
+  }, [pathname, setOpenStation]);
   // A line drops the phone sheet so the route is visible. Stop, vehicle, and settings open at full height.
   useEffect(() => {
     if (!desktop && pathname.startsWith("/line/")) {
@@ -765,15 +705,10 @@ export function Shell() {
     }
     if (DETAIL.test(pathname)) setPanel("expanded");
   }, [pathname, desktop, setPanel]);
-  // Android back reopens the vehicle menu while it is hidden. The stop picker registers later and wins.
-  useBackHandler(() => {
-    if (!menuHidden) return false;
-    showVehicleMenu();
-    return true;
-  });
 
   const isSearch = pathname === "/search";
-  const sheetHidden = desktop || menuHidden || isSearch;
+  const sheetHidden = desktop || isSearch;
+  const panelOpen = desktop && !isSearch && panel !== "collapsed";
   useLayoutEffect(() => {
     if (!sheetHidden) return;
     setSheetPad(desktop ? 0 : Math.round(NAV_H + safeBottom));
@@ -782,10 +717,15 @@ export function Shell() {
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-surface">
       {desktop && <NavRail />}
-      {desktop && !menuHidden && !isSearch && panel !== "collapsed" && (
-        <div className="flex h-full min-h-0 w-[min(412px,calc(100%-5rem))] min-w-0 shrink flex-col py-3 pr-3">
+      {panelOpen && (
+        <div className="flex h-full min-h-0 w-[min(480px,calc(100%-5rem))] min-w-0 shrink flex-col py-3 pr-3">
           <aside className="relative z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1">
             <IconButton icon="close" label={t("close")} onClick={() => setPanel("collapsed")} className="absolute top-1 right-1 z-10" />
+            {tripId && (
+              <div className="relative z-10 shrink-0 px-3 pt-3 pr-14">
+                <TripPill />
+              </div>
+            )}
             <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto [&_header]:pr-12">
               <Content />
             </div>
@@ -801,10 +741,12 @@ export function Shell() {
             desktop ? "top-4 right-20 left-4" : "inset-x-0 top-0 px-3 pt-[calc(var(--safe-top)+12px)]",
           )}
         >
-          <div className="pointer-events-auto">{focus.vehicleId ? <TripBar /> : <SearchPill />}</div>
-          {!focus.vehicleId && (
-            <div className="pointer-events-auto">
-              <SelectedChips />
+          <div className="pointer-events-auto">
+            <TopBar desktop={desktop} />
+          </div>
+          {desktop && tripId && !panelOpen && (
+            <div className="pointer-events-auto w-[min(380px,100%)]">
+              <TripPill />
             </div>
           )}
           <div className={cx("pointer-events-auto flex flex-col", desktop && "items-center")}>
@@ -821,14 +763,20 @@ export function Shell() {
           </div>
         </SearchOverlay>
       )}
-      {!desktop && !isSearch && !menuHidden && (
+      {!desktop && !isSearch && (
         <BottomSheet>
-          <div key={pathname} className="fade-in">
+          <div key={pathname} className={cx("fade-in", tripId && "pb-20")}>
             <Content />
           </div>
         </BottomSheet>
       )}
+      {!desktop && tripId && !isSearch && (
+        <div className="fixed inset-x-0 z-40 px-3" style={{ bottom: `calc(${NAV_H}px + var(--safe-bottom) + 8px)` }}>
+          <TripPill expand="up" />
+        </div>
+      )}
       {!desktop && <NavBar />}
+      <TripRuntime />
       <Snackbar />
     </div>
   );

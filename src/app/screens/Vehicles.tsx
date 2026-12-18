@@ -6,10 +6,9 @@ import { Icon } from "../icons";
 import { useT } from "../i18n";
 import { fmtDist, isGarageRoute, isUnknownRoute } from "../lib/format";
 import { visibleRouteSet } from "../map-data";
-import { flyTo } from "../MapView";
 import { paths } from "../routes";
-import { requestLocation, useStore } from "../store";
-import { Button, LineBadge, ListItem, PanelHeader } from "../ui";
+import { useStore } from "../store";
+import { LineBadge, ListItem } from "../ui";
 import { photoFor } from "../vehicle-files";
 
 /** Vehicles currently drawn on the map. */
@@ -31,12 +30,12 @@ export function useMapVehicles() {
   }, [snapshot, index, selected, showGarage, showUnknown]);
 }
 
-export function VehiclesScreen() {
+/** Vehicles currently on the map, without a screen header. */
+export function VehicleList() {
   const t = useT();
   const navigate = useNavigate();
-  const { index, bundle, snapshot } = useData();
+  const { index, bundle } = useData();
   const me = useStore((s) => s.me);
-  const locating = useStore((s) => s.locating);
   const vehicles = useMapVehicles();
 
   const rows = useMemo(() => {
@@ -57,29 +56,6 @@ export function VehiclesScreen() {
 
   return (
     <div>
-      <PanelHeader
-        title={t("vehicles")}
-        subtitle={t("vehiclesIntro")}
-        actions={
-          snapshot ? (
-            <span className="whitespace-nowrap pr-3 text-sm tabular-nums text-on-surface-variant">
-              {t("vehiclesOnMap", { n: vehicles.length })}
-            </span>
-          ) : undefined
-        }
-      />
-      {!me && (
-        <div className="flex flex-col items-start gap-2 px-4 pb-2">
-          <Button
-            variant="tonal"
-            icon="locate"
-            onClick={() => requestLocation((m) => flyTo(m.lat, m.lon, 15.5))}
-            disabled={locating}
-          >
-            {locating ? t("locating") : t("enableLocation")}
-          </Button>
-        </div>
-      )}
       {rows.length === 0 && <p className="px-4 py-6 text-on-surface-variant">{t("noVehicles")}</p>}
       {rows.map(({ v, route, headsign, next, dist, toward }) => (
         <ListItem

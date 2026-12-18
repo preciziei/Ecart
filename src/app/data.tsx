@@ -7,6 +7,7 @@ import type { LiveSnapshot, PatternInfo, RouteInfo, StaticBundle, StopInfo } fro
 import { lineColor, norm } from "./lib/format";
 import { idbGet, idbSet } from "./lib/idb";
 import { API_BASE } from "./platform";
+import { getTripActive, subscribeTripActive } from "./trip-active";
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, refetchOnReconnect: true } },
@@ -135,11 +136,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     retryDelay: backoff,
   });
 
+  const tripOn = useSyncExternalStore(subscribeTripActive, getTripActive, () => false);
   const liveQ = useQuery({
     queryKey: ["live"],
     queryFn: fetchLive,
     refetchInterval: (q) => (q.state.status === "error" ? 30_000 : 10_000),
-    refetchIntervalInBackground: false,
+    // A running trip keeps polling when the tab is in the background.
+    refetchIntervalInBackground: tripOn,
     staleTime: 5_000,
     retry: 2,
     retryDelay: backoff,

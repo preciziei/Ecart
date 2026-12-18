@@ -14,6 +14,45 @@ export function stopIndexFrom(stops: readonly string[], stopId: string, minIdx: 
   return -1;
 }
 
+/** Upcoming visit, or the one just passed when the vehicle is already beyond it. */
+export function visitIndex(stops: readonly string[], stopId: string, minIdx: number): number {
+  const ahead = stopIndexFrom(stops, stopId, minIdx);
+  if (ahead >= 0) return ahead;
+  for (let i = Math.min(minIdx, stops.length) - 1; i >= 0; i--) {
+    if (stops[i] === stopId) return i;
+  }
+  return -1;
+}
+
+/** A trip the rider started. Pattern ids change when the bundle refreshes; `patternKey` does not. */
+export interface SavedTrip {
+  vehicleId: string;
+  patternKey: string | null;
+  from: string | null;
+  to: string | null;
+  startedAt: number;
+  /** When the vehicle first dropped out of the live feed. */
+  missingSince: number | null;
+  /** When the ride reached the destination, so the pill can hold briefly. */
+  arrivedAt: number | null;
+}
+
+/** Drop a trip once the vehicle has been gone this long. */
+export const TRIP_MISSING_MS = 5 * 60 * 1000;
+/** Keep the arrived state on screen before clearing it. */
+export const TRIP_ARRIVED_HOLD_MS = 20 * 1000;
+
+export function tripShouldEnd(input: {
+  phase: TripPhase | null;
+  arrivedAt: number | null;
+  missingSince: number | null;
+  now: number;
+}): boolean {
+  if (input.phase === "arrived" && input.arrivedAt != null && input.now - input.arrivedAt >= TRIP_ARRIVED_HOLD_MS) return true;
+  if (input.missingSince != null && input.now - input.missingSince >= TRIP_MISSING_MS) return true;
+  return false;
+}
+
 export interface BoardingSuggestion {
   stopId: string;
   index: number;

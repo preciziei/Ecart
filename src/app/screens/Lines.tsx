@@ -9,6 +9,7 @@ import { haptic } from "../native/haptics";
 import { paths } from "../routes";
 import { useStore } from "../store";
 import { Button, PanelHeader, SectionTitle, cx, toast } from "../ui";
+import { VehicleList } from "./Vehicles";
 
 const KIND_LABEL: Record<RouteKind, Key> = { tram: "tram", trolleybus: "trolleybus", bus: "bus" };
 const KIND_ORDER: RouteKind[] = ["tram", "trolleybus", "bus"];
@@ -207,6 +208,13 @@ export function LinesScreen() {
           ))}
         </section>
       ))}
+      <details className="px-2">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-2 py-3 text-sm font-medium text-primary">
+          <Icon name="bus" size={18} />
+          {t("liveVehicles")}
+        </summary>
+        <VehicleList />
+      </details>
     </div>
   );
 }

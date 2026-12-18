@@ -12,7 +12,7 @@ Android app that self-updates from GitHub releases.
 | `src/worker/` | Hono Worker. `index.ts` routes + CORS + cron; `live-feed.ts` the `LiveFeed` Durable Object (polling, snapshot, speed model, static bundle); `tranzy.ts` upstream client; `build-static.ts` builds `StaticBundle`; `mock.ts` synthetic network |
 | `src/shared/` | Dependency-free code used by worker and app: `types.ts`, `tracker.ts` (match vehicles to patterns), `eta.ts` (`SpeedModel`), `arrivals.ts`, `geo.ts` (polyline, `Path`), `stopdest.ts` (`computeStopDest`) |
 | `src/app/` | React 19 + Vite + Tailwind 4 + react-router. `main.tsx` boot, `Shell.tsx` layout, `data.tsx` `DataProvider`/`useData`/`TransitIndex`, `store.ts` zustand, `MapView.tsx` + `map-data.ts` (MapLibre), `theme.ts` (M3 palette), `i18n.ts`, `ui.tsx` primitives, `icons.tsx`, `routes.ts`, `platform.ts` |
-| `src/app/screens/` | `Home` (map), `Line`, `Lines`, `Nearby`, `Saved`, `Search`, `Settings`, `Stop`, `Vehicle`, `common.tsx` (`StopTitle`, `NextChips`, `useArrivals`) |
+| `src/app/screens/` | `Explore` (default: nearby, favorites, selected lines), `Line`, `Lines` (includes live vehicles), `Saved`, `Search` (stops, lines, places, destination card), `Settings`, `Stop`, `Vehicle`, `Trip` (trip card), `common.tsx` |
 | `src/app/native/` | Capacitor glue: `bridge.ts` (`EcartNative` plugin typing), `updater.ts`, `haptics.ts`, `system.ts` (status bar, splash, system accent), `back.ts` (back-button handlers), `NativeBoot.tsx` |
 | `src/app/lib/` | `format.ts` (incl. `norm`), `idb.ts` (IndexedDB cache) |
 | `android/` | Generated Capacitor project, committed. Java in `app/src/main/java/com/preciziei/ecart/`: `EcartNativePlugin`, `InstallResultReceiver`, `MainActivity` |
@@ -38,7 +38,8 @@ flowchart LR
 - Static bundle is rebuilt daily by cron (`0 1 * * *`) and cached in the DO. The snapshot carries `bundle` version; the
   client refetches the static bundle when it changes. Client polls live every 10s (30s on error) and keeps the last
   snapshot and bundle in IndexedDB for cold starts.
-- Polling stops after 5 min without clients. `/api/stops/:id/arrivals` and `/api/health` also exist.
+- Polling stops after 5 min without clients. `/api/stops/:id/arrivals`, `/api/geocode` (Photon, Iași box, 24h cache, 30/min per IP) and `/api/health` also exist.
+- An active trip is persisted (`ecart-prefs`) and stays up while the rider moves around the app. It ends when they tap End trip, the vehicle has been missing for 5 minutes, or arrival has been on screen for 20 seconds. On Android a foreground service keeps an ongoing notification; that path is only verified in CI.
 
 ## Key types (`src/shared/types.ts`)
 
@@ -49,8 +50,9 @@ flowchart LR
 
 ## Persisted state (zustand, localStorage key `ecart-prefs`)
 
-`selected`, `presets`, `favorites`, `recentStops` (max 8), `seed`, `mode`, `lang`, `dynamicColor`, `autoInstall`.
-Everything else in `store.ts` (dark, systemAccent, follow, me, locating, sheetPad...) is session-only. Large data goes to IndexedDB, not here.
+`selected`, `presets`, `favorites`, `recentStops` (max 8), `places` (home/work), `trip`, `tripNotify`, `seed`, `mode`, `lang`, `dynamicColor`, `autoInstall`.
+Everything else in `store.ts` (dark, systemAccent, follow, destination, me, locating, sheetPad...) is session-only. Large data goes to IndexedDB, not here.
+The phone nav is Explore, Lines, Saved. Settings is in the top bar on a phone and in the rail on desktop. `/stations` and `/nearby` redirect to Explore.
 
 ## Commands
 

@@ -2,7 +2,9 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { Geolocation } from "@capacitor/geolocation";
 import { haptic } from "./native/haptics";
+import { setTripActive } from "./trip-active";
 import { isNative } from "./platform";
+import type { SavedTrip } from "../shared/trip";
 import type { Detent } from "./sheet";
 import { DEFAULT_SEED, type ThemeMode } from "./theme";
 
@@ -22,11 +24,19 @@ export interface Me {
   accuracy: number;
 }
 
-/** Boarding stop and destination while a vehicle is open. Stop ids, resolved against the live pattern. */
-export interface Trip {
-  vehicleId: string;
-  from: string | null;
-  to: string | null;
+/** Boarding stop and destination for the active trip. Survives navigation and a reload. */
+export type Trip = SavedTrip;
+
+/** A place the rider pinned, or the place they are currently routing to. */
+export interface PlacePoint {
+  name: string;
+  lat: number;
+  lon: number;
+  stopId?: string;
+}
+
+export interface PinnedPlace extends PlacePoint {
+  slot: "home" | "work";
 }
 
 interface State {
@@ -56,6 +66,10 @@ interface State {
   dynamicLineColor: boolean;
   /** Frame a line, stop, vehicle, or station. With nothing selected, a closed sheet flies to your position. On by default. */
   autoPan: boolean;
+  /** Home and work, shown in search and under Saved. */
+  places: PinnedPlace[];
+  /** Ongoing notification and get-off alert while a trip is active. */
+  tripNotify: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -81,6 +95,9 @@ interface State {
   setDynamicMapColor: (b: boolean) => void;
   setDynamicLineColor: (b: boolean) => void;
   setAutoPan: (b: boolean) => void;
+  setPlace: (p: PinnedPlace) => void;
+  clearPlace: (slot: PinnedPlace["slot"]) => void;
+  setTripNotify: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -88,8 +105,6 @@ interface State {
   systemAccent: string | null;
   setSystemAccent: (hex: string | null) => void;
   follow: string | null;
-  /** The vehicle sheet is closed while following, until the line badge opens it again. */
-  menuHidden: boolean;
   /**
    * Phone sheet detent. Collapsed is the handle only.
    * On desktop, collapsed hides the side panel; half and expanded both show it.
@@ -101,6 +116,10 @@ interface State {
   openStation: string | null;
   setOpenStation: (id: string | null) => void;
   trip: Trip | null;
+  /** Place the rider is routing toward. Session only; the trip itself is persisted. */
+  destination: PlacePoint | null;
+  /** Board at this stop instead of the nearest stop to the rider. */
+  originStopId: string | null;
   me: Me | null;
   locating: boolean;
   locError: boolean;
@@ -113,11 +132,16 @@ interface State {
   setDark: (d: boolean) => void;
   setFollow: (id: string | null) => void;
   setTrackAccent: (hex: string | null) => void;
-  /** Follow this vehicle and close its menu. */
+  /** Keep the map camera on this vehicle until the rider pans. */
   startFollow: (id: string) => void;
-  setMenuHidden: (b: boolean) => void;
   setPanel: (d: Detent) => void;
   setTrip: (trip: Trip | null) => void;
+  /** Start tracking a vehicle. The trip stays up while the rider uses the rest of the app. */
+  beginTrip: (trip: Pick<Trip, "vehicleId"> & Partial<Pick<Trip, "patternKey" | "from" | "to">>) => void;
+  patchTrip: (partial: Partial<Trip>) => void;
+  endTrip: () => void;
+  setDestination: (dest: PlacePoint | null) => void;
+  setOriginStopId: (id: string | null) => void;
   setMe: (me: Me | null) => void;
   setLocating: (b: boolean) => void;
   setLocError: (b: boolean) => void;
@@ -149,6 +173,8 @@ export const useStore = create<State>()(
       dynamicMapColor: true,
       dynamicLineColor: true,
       autoPan: true,
+      places: [],
+      tripNotify: true,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -193,17 +219,21 @@ export const useStore = create<State>()(
       setDynamicMapColor: (dynamicMapColor) => set({ dynamicMapColor }),
       setDynamicLineColor: (dynamicLineColor) => set({ dynamicLineColor }),
       setAutoPan: (autoPan) => set({ autoPan }),
+      setPlace: (place) => set((s) => ({ places: [...s.places.filter((p) => p.slot !== place.slot), place] })),
+      clearPlace: (slot) => set((s) => ({ places: s.places.filter((p) => p.slot !== slot) })),
+      setTripNotify: (tripNotify) => set({ tripNotify }),
 
       dark: false,
       systemAccent: null,
       setSystemAccent: (systemAccent) => set({ systemAccent }),
       follow: null,
-      menuHidden: false,
       panel: "half",
       trackAccent: null,
       openStation: null,
       setOpenStation: (openStation) => set({ openStation }),
       trip: null,
+      destination: null,
+      originStopId: null,
       me: null,
       locating: false,
       locError: false,
@@ -215,11 +245,36 @@ export const useStore = create<State>()(
       setTrackAccent: (trackAccent) => set({ trackAccent }),
       startFollow: (id) => {
         haptic();
-        set({ follow: id, menuHidden: true, panel: "collapsed" });
+        set({ follow: id });
       },
-      setMenuHidden: (menuHidden) => set({ menuHidden }),
       setPanel: (panel) => set({ panel }),
-      setTrip: (trip) => set({ trip }),
+      setTrip: (trip) => {
+        setTripActive(trip != null);
+        set({ trip });
+      },
+      beginTrip: (trip) => {
+        haptic();
+        setTripActive(true);
+        set({
+          follow: trip.vehicleId,
+          trip: {
+            vehicleId: trip.vehicleId,
+            patternKey: trip.patternKey ?? null,
+            from: trip.from ?? null,
+            to: trip.to ?? null,
+            startedAt: Date.now(),
+            missingSince: null,
+            arrivedAt: null,
+          },
+        });
+      },
+      patchTrip: (partial) => set((s) => (s.trip ? { trip: { ...s.trip, ...partial } } : s)),
+      endTrip: () => {
+        setTripActive(false);
+        set((s) => ({ trip: null, follow: s.trip && s.follow === s.trip.vehicleId ? null : s.follow }));
+      },
+      setDestination: (destination) => set({ destination }),
+      setOriginStopId: (originStopId) => set({ originStopId }),
       setMe: (me) => set({ me }),
       setLocating: (locating) => set({ locating }),
       setLocError: (locError) => set({ locError }),
@@ -249,8 +304,16 @@ export const useStore = create<State>()(
         dynamicMapColor: s.dynamicMapColor,
         dynamicLineColor: s.dynamicLineColor,
         autoPan: s.autoPan,
+        places: s.places,
+        tripNotify: s.tripNotify,
+        trip: s.trip,
       }),
-      onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
+      onRehydrateStorage: () => (state) => {
+        const trip = state?.trip;
+        if (trip && (typeof trip.startedAt !== "number" || !trip.vehicleId)) useStore.setState({ trip: null });
+        else setTripActive(!!trip?.vehicleId);
+        useStore.setState({ hydrated: true });
+      },
     },
   ),
 );

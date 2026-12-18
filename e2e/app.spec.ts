@@ -1,6 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 const isPhone = (name: string) => name === "phone";
+
+/** Phone sheet starts half-open, and a line collapses it. ArrowUp walks it to full height. */
+async function openSheet(page: Page, info: TestInfo) {
+  if (!isPhone(info.project.name)) return;
+  const slider = page.getByRole("slider", { name: "Sheet height" });
+  await slider.press("ArrowUp");
+  await slider.press("ArrowUp");
+}
 
 async function ready(page: Page) {
   await page.goto("/");
@@ -8,10 +16,11 @@ async function ready(page: Page) {
   await expect(page.getByText("Loading the network")).toBeHidden();
 }
 
-test("shows live vehicles and the main navigation", async ({ page }, info) => {
+test("opens on Explore with search, nearby, and the main navigation", async ({ page }, info) => {
   await ready(page);
   await expect(page.getByRole("application", { name: "Map" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Lines" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Where to?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
   await expect(page.getByRole("button", { name: "My location", exact: true })).toBeVisible();
   if (!isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
   await page.getByRole("link", { name: "Lines" }).click();
@@ -19,22 +28,24 @@ test("shows live vehicles and the main navigation", async ({ page }, info) => {
   await expect(page.getByText(/\d+ lines/)).toBeVisible();
 });
 
-test("nav has Lines, Vehicles, Stations and Saved; stations open from a list", async ({ page }, info) => {
+test("nav is Explore, Lines and Saved on phone and desktop", async ({ page }, info) => {
   await ready(page);
-  for (const name of ["Lines", "Vehicles", "Stations", "Saved"]) {
+  for (const name of ["Explore", "Lines", "Saved"]) {
     await expect(page.getByRole("link", { name })).toBeVisible();
   }
-  await page.getByRole("link", { name: "Stations" }).click();
-  await expect(page).toHaveURL(/\/stations/);
-  await expect(page.getByRole("heading", { name: "Stations" })).toBeVisible();
-  await page.getByRole("link", { name: "Vehicles" }).click();
-  await expect(page.getByRole("heading", { name: "Vehicles" }).first()).toBeVisible();
-  void info;
+  await expect(page.getByRole("link", { name: "Vehicles" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Stations" })).toHaveCount(0);
+  if (isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Settings" })).toBeVisible();
+  else await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+  await page.goto("/stations");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
 });
 
-test("selects several lines and keeps them after a reload", async ({ page }) => {
+test("selects several lines and keeps them after a reload", async ({ page }, info) => {
   await ready(page);
   await page.goto("/lines");
+  await openSheet(page, info);
   await page.getByRole("checkbox", { name: "Line 1", exact: true }).click();
   await page.getByRole("checkbox", { name: "Line 28", exact: true }).click();
   await page.goto("/");
@@ -82,18 +93,22 @@ test("search ignores diacritics and opens a stop with arrivals", async ({ page }
   await expect(page.getByText(/\d+ min|Now/).first()).toBeVisible();
 });
 
-test("opens a vehicle from the stop board and shows speed and next stops", async ({ page }) => {
+test("tracks a vehicle across screens, then ends the trip", async ({ page }) => {
   await ready(page);
   await page.goto("/stop/s3");
   const row = page.getByRole("button", { name: /IS-/ }).first();
   await row.click();
   await expect(page).toHaveURL(/\/vehicle\//);
+  await page.getByText("Details", { exact: true }).click();
   await expect(page.getByText("Speed", { exact: true })).toBeVisible();
   await expect(page.getByText("km/h").first()).toBeVisible();
   await expect(page.getByText("Next stops")).toBeVisible();
-  await page.getByRole("button", { name: "Follow" }).click();
-  await expect(page.getByRole("button", { name: "Following" })).toHaveCount(0);
-  await expect(page.getByText("Speed", { exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Track", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Active trip" })).toBeVisible();
+  await page.getByRole("link", { name: "Lines" }).click();
+  await expect(page.getByRole("heading", { name: "Lines" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Active trip" })).toBeVisible();
+  await page.getByRole("button", { name: "Active trip" }).click();
   await page.getByRole("button", { name: "Where do you board?" }).click();
   await expect(page.getByRole("searchbox", { name: "Search stops" })).toBeVisible();
   await page.getByRole("list", { name: "Stops" }).getByRole("button").first().click();
@@ -101,7 +116,23 @@ test("opens a vehicle from the stop board and shows speed and next stops", async
   await page.getByRole("button", { name: "Add destination" }).click();
   await page.getByRole("list", { name: "Stops" }).getByRole("button").first().click();
   await expect(page.getByRole("heading", { name: /^To / })).toBeVisible();
-  await expect(page.getByText(/Board in|Board at|Get off/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Board in|Board at|Get off/ })).toBeVisible();
+  await page.getByRole("button", { name: "End trip" }).click();
+  await expect(page.getByRole("button", { name: "Active trip" })).toHaveCount(0);
+});
+
+test("searches a place and opens a destination card", async ({ page }) => {
+  await page.route("**/api/geocode**", (route) =>
+    route.fulfill({
+      json: { results: [{ name: "Mall Moldova", label: "Mall Moldova, Iași", lat: 47.157, lon: 27.588 }] },
+    }),
+  );
+  await ready(page);
+  await page.getByRole("button", { name: "Where to?" }).click();
+  await page.getByRole("searchbox", { name: "Search" }).fill("Moldova");
+  await page.getByRole("button", { name: /Mall Moldova/ }).click();
+  await expect(page.getByRole("heading", { name: "Mall Moldova" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use my location" })).toBeVisible();
 });
 
 test("favorites persist and show up under Saved", async ({ page }) => {
@@ -112,9 +143,10 @@ test("favorites persist and show up under Saved", async ({ page }) => {
   await expect(page.getByText("Tudor Vladimirescu").first()).toBeVisible();
 });
 
-test("line page draws a direction diagram with vehicles", async ({ page }) => {
+test("line page draws a direction diagram with vehicles", async ({ page }, info) => {
   await ready(page);
   await page.goto("/line/28");
+  await openSheet(page, info);
   await expect(page.getByRole("heading", { name: /Copou/ })).toBeVisible();
   await page.getByRole("radio", { name: /Towards Copou/ }).click();
   await expect(page.getByRole("list", { name: "Stops" }).getByRole("listitem").first()).toBeVisible();

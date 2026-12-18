@@ -110,7 +110,7 @@ function applyBadgeZoom(map: MlMap, early: boolean) {
 function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: string) {
   const casing = dark ? "#0b0f14" : "#ffffff";
   const empty = { type: "geojson" as const, data: EMPTY };
-  for (const id of ["routes", "stops", "stations", "veh", "me"]) if (!map.getSource(id)) map.addSource(id, empty);
+  for (const id of ["routes", "stops", "stations", "veh", "me", "pin"]) if (!map.getSource(id)) map.addSource(id, empty);
 
   const add = (layer: maplibregl.LayerSpecification) => {
     if (!map.getLayer(layer.id)) map.addLayer(layer);
@@ -292,6 +292,17 @@ function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: strin
     },
   });
   add({
+    id: "pin-dot",
+    type: "circle",
+    source: "pin",
+    paint: {
+      "circle-radius": 8,
+      "circle-color": tertiary,
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 3,
+    },
+  });
+  add({
     id: "me-dot",
     type: "circle",
     source: "me",
@@ -351,6 +362,7 @@ export function MapView() {
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
   const trip = useStore((s) => s.trip);
+  const destination = useStore((s) => s.destination);
   const openStation = useStore((s) => s.openStation);
   const panel = useStore((s) => s.panel);
   const autoPan = useStore((s) => s.autoPan);
@@ -399,6 +411,10 @@ export function MapView() {
     () => (focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined),
     [focus.vehicleId, snapshot],
   );
+  // Camera follow yields while the rider is looking at a stop, a line, or a different vehicle.
+  const followCam = !!follow && !focus.stopId && !focus.lineId && (!focus.vehicleId || focus.vehicleId === follow);
+  const followCamRef = useRef(false);
+  followCamRef.current = followCam;
 
   // A new thing to look at, or collapsing the sheet with nothing selected, may move the camera again.
   const frameReason = !autoPan
@@ -571,9 +587,8 @@ export function MapView() {
     map.setFilter("stop-sel", ["==", ["get", "id"], focus.stopId ?? ""]);
   }, [focus.stopId, styleVersion]);
 
-  const activeTrip = trip && trip.vehicleId === focus.vehicleId ? trip : null;
-  const tripFrom = activeTrip?.from ?? "";
-  const tripTo = activeTrip?.to ?? "";
+  const tripFrom = trip?.from ?? "";
+  const tripTo = trip?.to ?? "";
   useEffect(() => {
     const map = mapRef.current;
     if (!map || styleVersion === 0) return;
@@ -606,7 +621,7 @@ export function MapView() {
     }
     setData(map, "veh", { type: "FeatureCollection", features });
     const fid = followRef.current;
-    if (fid && !followFlying.current) {
+    if (fid && followCamRef.current && !followFlying.current) {
       const f = features.find((x) => x.properties?.id === fid);
       if (f) map.jumpTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number] });
     }
@@ -635,14 +650,14 @@ export function MapView() {
     const wall = Date.now();
     const next = new Map<string, Anim>();
     for (const v of snapshot?.vehicles ?? []) {
-      if (visible && !visible.has(v.r) && v.id !== focus.vehicleId) continue;
+      if (visible && !visible.has(v.r) && v.id !== focus.vehicleId && v.id !== follow) continue;
       const short = index.routesById.get(v.r)?.short;
       const garage = isGarageRoute(v.r, short);
       const unknown = isUnknownRoute(v.r, short);
       // Garage and unknown assignments stay off the map unless their setting is on. The open vehicle still draws.
-      if (garage && !showGarage && v.id !== focus.vehicleId) continue;
-      if (unknown && !showUnknown && v.id !== focus.vehicleId) continue;
-      const props = vehicleProps(v, index, wall, focus.vehicleId);
+      if (garage && !showGarage && v.id !== focus.vehicleId && v.id !== follow) continue;
+      if (unknown && !showUnknown && v.id !== focus.vehicleId && v.id !== follow) continue;
+      const props = vehicleProps(v, index, wall, focus.vehicleId ?? follow ?? undefined);
       ensureBadge(map, props);
       const to: [number, number] = [v.lon, v.lat];
       const prev = anim.current.get(v.id);
@@ -671,10 +686,21 @@ export function MapView() {
     });
   }, [me, styleVersion]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleVersion === 0) return;
+    setData(map, "pin", {
+      type: "FeatureCollection",
+      features: destination
+        ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [destination.lon, destination.lat] } }]
+        : [],
+    });
+  }, [destination, styleVersion]);
+
   /* ---- camera: fly to a followed vehicle, then let jumpTo keep it centered ---- */
   useEffect(() => {
     const map = mapRef.current;
-    if (!autoPan || !follow) {
+    if (!autoPan || !followCam) {
       followFlying.current = false;
       return;
     }
@@ -721,14 +747,14 @@ export function MapView() {
       followPad.current = key;
     }, PAD_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [follow, snapshot, topPad, sheetPad, autoPan, styleVersion]);
+  }, [follow, followCam, snapshot, topPad, sheetPad, autoPan, styleVersion]);
 
   /* ---- camera: frame the URL target, or GPS when the sheet is closed and nothing is selected ---- */
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !bundle || !index || styleVersion === 0 || !autoPan || userMoved.current) return;
     // Follow flies once, then jumpTo tracks. Fitting the nearby stops would zoom back out.
-    if (follow && follow === focus.vehicleId) return;
+    if (followCam) return;
 
     const vehicles = snapshot?.vehicles ?? [];
     const target = focus.stopId ? `s:${focus.stopId}` : focus.lineId ? `l:${focus.lineId}` : focus.vehicleId ? `v:${focus.vehicleId}` : null;
@@ -791,7 +817,7 @@ export function MapView() {
       framedKey.current = key;
     }, PAD_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed, openStation, me, locating, locError]);
+  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, followCam, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed, openStation, me, locating, locError]);
 
   /* ---- external camera requests (locate button) ---- */
   useEffect(() => {

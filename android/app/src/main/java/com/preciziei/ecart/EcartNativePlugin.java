@@ -1,5 +1,6 @@
 package com.preciziei.ecart;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -8,10 +9,13 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -27,8 +31,14 @@ import java.net.URL;
  *  - getSystemAccent() -> { color?: "#rrggbb" }   (API 31+)
  *  - downloadApk({ url }) -> { bytes }            emits "downloadProgress" { percent }
  *  - installApk({ url? }) -> { status }           installs the downloaded file (downloads first when url is given)
+ *  - requestTripPermission() -> { granted }
+ *  - startTrip / updateTrip / endTrip            ongoing notification via TripService
+ *  - openAppSettings()
  */
-@CapacitorPlugin(name = "EcartNative")
+@CapacitorPlugin(
+    name = "EcartNative",
+    permissions = { @Permission(strings = { Manifest.permission.POST_NOTIFICATIONS }, alias = "notifications") }
+)
 public class EcartNativePlugin extends Plugin {
 
     static final String ACTION_INSTALL_RESULT = "com.preciziei.ecart.INSTALL_RESULT";
@@ -42,6 +52,64 @@ public class EcartNativePlugin extends Plugin {
             res.put("color", String.format("#%06x", c & 0xFFFFFF));
         }
         call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestTripPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            JSObject res = new JSObject();
+            res.put("granted", true);
+            call.resolve(res);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "tripPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void tripPermissionCallback(PluginCall call) {
+        JSObject res = new JSObject();
+        res.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void startTrip(PluginCall call) {
+        launchTrip(call, false);
+    }
+
+    @PluginMethod
+    public void updateTrip(PluginCall call) {
+        launchTrip(call, true);
+    }
+
+    @PluginMethod
+    public void endTrip(PluginCall call) {
+        Intent i = new Intent(getContext(), TripService.class);
+        i.setAction(TripService.ACTION_END);
+        getContext().startService(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    private void launchTrip(PluginCall call, boolean update) {
+        Intent i = new Intent(getContext(), TripService.class);
+        i.setAction(TripService.ACTION_UPDATE);
+        i.putExtra("title", call.getString("title", "Ecart"));
+        i.putExtra("text", call.getString("text", ""));
+        i.putExtra("color", call.getString("color"));
+        i.putExtra("alert", Boolean.TRUE.equals(call.getBoolean("alert", Boolean.FALSE)));
+        // The first call promotes the service. Later calls only deliver a new intent, so a background
+        // update does not have to start a foreground service from the background.
+        if (!update && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getContext().startForegroundService(i);
+        else getContext().startService(i);
+        call.resolve();
     }
 
     @PluginMethod
