@@ -111,7 +111,7 @@ export function StopScreen() {
                 type="button"
                 aria-label={`${t("openLine")} ${r.short}`}
                 onClick={() => navigate(paths.line(r.id))}
-                className="state rounded-lg p-1"
+                className="state shrink-0 rounded-lg p-1"
               >
                 <LineBadge route={r} size="lg" dim={!inService.has(r.id)} />
               </button>
