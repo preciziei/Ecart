@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { haversine } from "../../shared/geo";
@@ -309,29 +309,8 @@ export function TripBar() {
   const locError = useStore((s) => s.locError);
   const trip = useStore((s) => s.trip);
   const setTrip = useStore((s) => s.setTrip);
-  const setTopPad = useStore((s) => s.setTopPad);
   const [picker, setPicker] = useState<"from" | "to" | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
   const phaseSeen = useRef<TripPhase | null>(null);
-
-  useLayoutEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    let last = -1;
-    const measure = () => {
-      const bottom = Math.round(el.getBoundingClientRect().bottom + 12);
-      if (bottom === last) return;
-      last = bottom;
-      setTopPad(bottom);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      setTopPad(0);
-    };
-  }, [setTopPad]);
 
   const id = focus.vehicleId;
   const v = id && snapshot ? snapshot.vehicles.find((x) => x.id === id) : undefined;
@@ -549,7 +528,7 @@ export function TripBar() {
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div className="relative">
       <div className="rounded-[28px] bg-surface-container-high shadow-elev3">{body}</div>
       {picker && v && (
         <StopPicker

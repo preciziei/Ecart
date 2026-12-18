@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { TransitIndex } from "../../src/app/data";
-import { routeFeatures, stopFeatures } from "../../src/app/map-data";
+import { patternShape, type TransitIndex } from "../../src/app/data";
+import { routeFeatures, routeFramePoints, stopFeatures, vehicleFramePoints, visibleRouteSet } from "../../src/app/map-data";
 import { encodePolyline } from "../../src/shared/geo";
-import type { PatternInfo, RouteInfo, StaticBundle, StopInfo } from "../../src/shared/types";
+import type { LiveVehicle, PatternInfo, RouteInfo, StaticBundle, StopInfo } from "../../src/shared/types";
 
 function stop(id: string, lat: number): StopInfo {
   return { id, name: id[0]!, lat, lon: 27.58 };
@@ -65,11 +65,86 @@ describe("vehicle direction on the map", () => {
     expect(routeFeatures(bundle, idx, new Set(["8"])).features).toHaveLength(2);
   });
 
+  it("keeps the open line on the map when other lines are selected", () => {
+    expect([...(visibleRouteSet(["1"], "8", undefined) ?? [])].sort()).toEqual(["1", "8"]);
+    expect([...(visibleRouteSet(["1"], undefined, "8") ?? [])].sort()).toEqual(["1", "8"]);
+  });
+
   it("keeps both directions of every other drawn route", () => {
     const extra = [stop("D-out", 47.3), stop("D-back", 47.3001)];
     const nineOut = pattern(2, 0, ["D-out"], encodePolyline([[47.3, 27.58], [47.31, 27.59]]), "9");
     const nineBack = pattern(3, 1, ["D-back"], encodePolyline([[47.31, 27.59], [47.3, 27.58]]), "9");
     const both = index([...stops, ...extra], [out, back, nineOut, nineBack], [route("8"), route("9")]);
     expect(hotIds(both, ["8", "9"], out)).toEqual(["A-out", "B-out", "D-back", "D-out"]);
+  });
+});
+
+function veh(over: Partial<LiveVehicle> = {}): LiveVehicle {
+  return {
+    id: "v",
+    label: "1",
+    r: "8",
+    p: 0,
+    lat: 47.165,
+    lon: 27.585,
+    spd: 20,
+    hdg: 0,
+    ts: 0,
+    d: 50,
+    ni: 1,
+    e: [30],
+    q: 2,
+    w: 0,
+    b: 0,
+    ...over,
+  };
+}
+
+describe("camera frame points", () => {
+  const stops = [stop("A", 47.16), stop("B", 47.17), stop("C", 47.18)];
+  const shape = encodePolyline([
+    [47.16, 27.58],
+    [47.17, 27.59],
+    [47.18, 27.6],
+  ]);
+  const pat = pattern(0, 0, ["A", "B", "C"], shape);
+  const idx = index(stops, [pat], [route("8")]);
+
+  it("frames the previous stop, the vehicle, and the next stop", () => {
+    expect(vehicleFramePoints(veh({ ni: 1 }), pat, idx.stopsById)).toEqual([
+      [27.585, 47.165],
+      [27.58, 47.16],
+      [27.58, 47.17],
+    ]);
+  });
+
+  it("frames the vehicle and the next stop at the start of the route", () => {
+    expect(vehicleFramePoints(veh({ ni: 0 }), pat, idx.stopsById)).toEqual([
+      [27.585, 47.165],
+      [27.58, 47.16],
+    ]);
+  });
+
+  it("frames the vehicle and the previous stop after the last stop", () => {
+    expect(vehicleFramePoints(veh({ ni: 3 }), pat, idx.stopsById)).toEqual([
+      [27.585, 47.165],
+      [27.58, 47.18],
+    ]);
+  });
+
+  it("frames only the vehicle when it is unmatched", () => {
+    const v = veh({ p: -1, ni: 1 });
+    expect(vehicleFramePoints(v, pat, idx.stopsById)).toEqual([[27.585, 47.165]]);
+    expect(vehicleFramePoints(v, undefined, idx.stopsById)).toEqual([[27.585, 47.165]]);
+  });
+
+  it("frames both shapes and only the vehicles on that route", () => {
+    const back = pattern(1, 1, ["C", "A"], encodePolyline([[47.18, 27.6], [47.16, 27.58]]));
+    const both = index(stops, [pat, back], [route("8")]);
+    const bundle: StaticBundle = { version: "frame", generatedAt: 0, routes: both.routes, stops, patterns: [pat, back] };
+    const mine = veh({ id: "on-route", lon: 27.7, lat: 47.2 });
+    const other = veh({ id: "other", r: "9", lon: 28, lat: 48 });
+    const shapePts = [pat, back].flatMap((p) => patternShape(bundle, p).map(([lat, lon]) => [lon, lat] as [number, number]));
+    expect(routeFramePoints(bundle, both, "8", [mine, other])).toEqual([...shapePts, [27.7, 47.2]]);
   });
 });

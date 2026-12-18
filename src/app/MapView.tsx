@@ -4,14 +4,16 @@ import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { patternShape, useData } from "./data";
+import { useData } from "./data";
 import { useT } from "./i18n";
 import {
   EMPTY,
   drawArrow,
   drawnRoutes,
   routeFeatures,
+  routeFramePoints,
   stopFeatures,
+  vehicleFramePoints,
   vehicleProps,
   visibleRouteSet,
   type VehicleProps,
@@ -29,6 +31,24 @@ const STYLE_DARK = "https://tiles.openfreemap.org/styles/dark";
 const TWEEN_MS = 3000;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const FRAME_MS = 800;
+const PAD_SETTLE_MS = 200;
+
+/** Fit points into the padded viewport. One point just centers. Right margin clears the locate button. */
+function framePoints(map: MlMap, points: [number, number][], maxZoom: number) {
+  if (points.length === 0) return;
+  if (points.length === 1) {
+    map.flyTo({ center: points[0], zoom: Math.max(map.getZoom(), 15), essential: true });
+    return;
+  }
+  const bounds = new maplibregl.LngLatBounds();
+  for (const p of points) bounds.extend(p);
+  map.fitBounds(bounds, {
+    padding: { top: 24, bottom: 24, left: 24, right: 72 },
+    maxZoom,
+    duration: FRAME_MS,
+  });
+}
 
 /** Seed the map should paint with. A tracked line wins, then Material You, then the chosen seed. */
 function mapSeed(): string {
@@ -261,7 +281,8 @@ export function MapView() {
   const followRef = useRef<string | null>(null);
   const initialDark = useRef(dark);
   const currentStyleDark = useRef(dark);
-  const framedFor = useRef<string | null>(null);
+  const framedTarget = useRef<string | null>(null);
+  const framedKey = useRef<string | null>(null);
   followRef.current = follow;
 
   const vehicle = useMemo(
@@ -459,42 +480,54 @@ export function MapView() {
     });
   }, [me, styleVersion]);
 
-  /* ---- camera: frame what the URL points at, once per target ---- */
+  /* ---- camera: frame what the URL points at ---- */
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !bundle || !index || styleVersion === 0) return;
-    const padKey = Math.round(topPad / 24);
-    const key = focus.stopId
-      ? `s:${focus.stopId}`
-      : focus.lineId
-        ? `l:${focus.lineId}`
-        : focus.vehicleId
-          ? `v:${focus.vehicleId}:${padKey}`
-          : null;
-    if (!key) {
-      framedFor.current = null;
+    const target = focus.stopId ? `s:${focus.stopId}` : focus.lineId ? `l:${focus.lineId}` : focus.vehicleId ? `v:${focus.vehicleId}` : null;
+    if (!target) {
+      framedTarget.current = null;
+      framedKey.current = null;
       return;
     }
-    if (framedFor.current === key) return;
+    // Follow recenters this vehicle every frame. A later padding change must not zoom back out.
+    if (focus.vehicleId && follow === focus.vehicleId) return;
 
-    if (focus.stopId) {
-      const s = index.stopsById.get(focus.stopId);
-      if (!s) return;
-      framedFor.current = key;
-      map.flyTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 15.5), essential: true });
-    } else if (focus.lineId) {
-      const b = new maplibregl.LngLatBounds();
-      for (const p of index.patternsByRoute.get(focus.lineId) ?? []) {
-        for (const [lat, lon] of patternShape(bundle, p)) b.extend([lon, lat]);
+    const vehicles = snapshot?.vehicles ?? [];
+    const lineCount = focus.lineId ? vehicles.filter((v) => v.r === focus.lineId).length : 0;
+    const key = `${Math.round(topPad)}:${Math.round(sheetPad)}:${lineCount}`;
+    const apply = () => {
+      if (focus.stopId) {
+        const s = index.stopsById.get(focus.stopId);
+        if (!s) return false;
+        map.flyTo({ center: [s.lon, s.lat], zoom: Math.max(map.getZoom(), 15.5), essential: true });
+        return true;
       }
-      if (b.isEmpty()) return;
-      framedFor.current = key;
-      map.fitBounds(b, { padding: 56, maxZoom: 16, duration: 800 });
-    } else if (vehicle) {
-      framedFor.current = key;
-      map.flyTo({ center: [vehicle.lon, vehicle.lat], zoom: Math.max(map.getZoom(), 15), essential: true });
+      if (focus.lineId) {
+        const pts = routeFramePoints(bundle, index, focus.lineId, vehicles);
+        if (pts.length === 0) return false;
+        framePoints(map, pts, 16);
+        return true;
+      }
+      if (!vehicle) return false;
+      const pattern = vehicle.p >= 0 ? bundle.patterns[vehicle.p] : undefined;
+      framePoints(map, vehicleFramePoints(vehicle, pattern, index.stopsById), 16.5);
+      return true;
+    };
+
+    if (framedTarget.current !== target) {
+      if (!apply()) return;
+      framedTarget.current = target;
+      framedKey.current = key;
+      return;
     }
-  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, bundle, index, styleVersion, topPad]);
+    if (framedKey.current === key) return;
+    const timer = window.setTimeout(() => {
+      if (!apply()) return;
+      framedKey.current = key;
+    }, PAD_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, bundle, index, snapshot, styleVersion, topPad, sheetPad]);
 
   /* ---- external camera requests (locate button) ---- */
   useEffect(() => {

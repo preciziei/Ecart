@@ -21,12 +21,49 @@ export function visibleRouteSet(
 ): Set<string> | null {
   if (selected.length) {
     const s = new Set(selected);
+    if (lineId) s.add(lineId);
     if (vehicleRoute) s.add(vehicleRoute);
     return s;
   }
   if (lineId) return new Set([lineId]);
   if (vehicleRoute) return new Set([vehicleRoute]);
   return null; // null means: show everything
+}
+
+/** Lng/lat points that frame a vehicle between the stop it left and the stop it is approaching. */
+export function vehicleFramePoints(
+  vehicle: LiveVehicle,
+  pattern: PatternInfo | undefined,
+  stops: ReadonlyMap<string, { lat: number; lon: number }>,
+): [number, number][] {
+  const here: [number, number] = [vehicle.lon, vehicle.lat];
+  if (!pattern || vehicle.p < 0) return [here];
+  const prevId = vehicle.ni > 0 ? pattern.stops[vehicle.ni - 1] : undefined;
+  const nextId = vehicle.ni >= 0 && vehicle.ni < pattern.stops.length ? pattern.stops[vehicle.ni] : undefined;
+  const pts: [number, number][] = [here];
+  for (const id of [prevId, nextId]) {
+    if (!id) continue;
+    const stop = stops.get(id);
+    if (stop) pts.push([stop.lon, stop.lat]);
+  }
+  return pts;
+}
+
+/** Lng/lat points that frame a whole route: every pattern shape, plus vehicles currently on it. */
+export function routeFramePoints(
+  bundle: StaticBundle,
+  index: TransitIndex,
+  routeId: string,
+  vehicles: readonly LiveVehicle[],
+): [number, number][] {
+  const pts: [number, number][] = [];
+  for (const p of index.patternsByRoute.get(routeId) ?? []) {
+    for (const [lat, lon] of patternShape(bundle, p)) pts.push([lon, lat]);
+  }
+  for (const v of vehicles) {
+    if (v.r === routeId) pts.push([v.lon, v.lat]);
+  }
+  return pts;
 }
 
 /** Routes whose shapes and stops are drawn. */

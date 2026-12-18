@@ -54,7 +54,13 @@ export function VehicleScreen() {
         subtitle={v.label}
         onBack={back}
         backLabel={t("back")}
-        leading={route && <LineBadge route={route} size="lg" />}
+        leading={
+          route && (
+            <button type="button" aria-label={t("openLine")} onClick={() => navigate(paths.line(route.id))} className="state rounded-lg">
+              <LineBadge route={route} size="lg" />
+            </button>
+          )
+        }
       />
       <div className="px-4 pb-3">
         <Button

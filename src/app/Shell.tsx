@@ -31,6 +31,35 @@ const NAV: { to: string; icon: IconName; label: "map" | "lines" | "nearby" | "sa
 
 const NAV_H = 80;
 
+/** How far `el` covers the map from the top of the screen, or up from the bottom. */
+function useCover<T extends HTMLElement>(edge: "top" | "bottom", setPad: (px: number) => void, watch?: unknown) {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let last = -1;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      // An empty top stack still has a top offset. Don't pad the map for a box with no height.
+      const covered = edge === "top" ? (rect.height < 1 ? 0 : rect.bottom) : window.innerHeight - rect.top;
+      const pad = Math.max(0, Math.round(covered));
+      if (pad === last) return;
+      last = pad;
+      setPad(pad);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      removeEventListener("resize", measure);
+      setPad(0);
+    };
+  }, [edge, setPad, watch]);
+  return ref;
+}
+
 function Content() {
   return (
     <Routes>
@@ -143,6 +172,7 @@ type Snap = 0 | 1 | 2;
 function BottomSheet({ children, resetKey, onDismiss }: { children: ReactNode; resetKey: string; onDismiss: () => void }) {
   const t = useT();
   const setSheetPad = useStore((s) => s.setSheetPad);
+  const sheetRef = useCover<HTMLElement>("bottom", setSheetPad);
   const [snap, setSnap] = useState<Snap>(1);
   const [vh, setVh] = useState(() => window.innerHeight);
   const [dragH, setDragH] = useState<number | null>(null);
@@ -168,11 +198,6 @@ function BottomSheet({ children, resetKey, onDismiss }: { children: ReactNode; r
     2: avail - 16,
   };
   const h = dragH ?? heights[snap];
-
-  useLayoutEffect(() => {
-    setSheetPad(h + NAV_H);
-    return () => setSheetPad(0);
-  }, [h, setSheetPad]);
 
   const onDown = (e: React.PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -208,6 +233,7 @@ function BottomSheet({ children, resetKey, onDismiss }: { children: ReactNode; r
 
   return (
     <section
+      ref={sheetRef}
       aria-label={t("menu")}
       className="fixed inset-x-0 z-20 flex flex-col overflow-hidden rounded-t-[28px] bg-surface-container-low shadow-elev3"
       style={{
@@ -365,6 +391,8 @@ function useShortcuts() {
 
 export function Shell() {
   const desktop = useMediaQuery("(min-width: 840px)");
+  const setTopPad = useStore((s) => s.setTopPad);
+  const topRef = useCover<HTMLDivElement>("top", setTopPad, desktop);
   const { pathname } = useLocation();
   const navigate = useNavigate();
   useShortcuts();
@@ -420,7 +448,7 @@ export function Shell() {
       <main className="relative min-w-0 flex-1">
         <MapView />
         {!desktop && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[calc(var(--safe-top)+12px)]">
+          <div ref={topRef} className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pt-[calc(var(--safe-top)+12px)]">
             <div className="pointer-events-auto">{focus.vehicleId ? <TripBar /> : <SearchPill />}</div>
             {!focus.vehicleId && (
               <div className="pointer-events-auto">
@@ -433,7 +461,7 @@ export function Shell() {
           </div>
         )}
         {desktop && (
-          <div className="pointer-events-none absolute top-4 right-20 left-4 z-10 flex flex-col items-center gap-2">
+          <div ref={topRef} className="pointer-events-none absolute top-4 right-20 left-4 z-10 flex flex-col items-center gap-2">
             {focus.vehicleId && (
               <div className="pointer-events-auto w-full max-w-[480px]">
                 <TripBar />

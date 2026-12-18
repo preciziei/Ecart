@@ -89,9 +89,9 @@ interface State {
   me: Me | null;
   locating: boolean;
   locError: boolean;
-  /** Pixels of the map covered by the bottom sheet on phones. */
+  /** Pixels of the map covered from the bottom by the sheet, the nav bar, and the safe area. */
   sheetPad: number;
-  /** Pixels of the map covered by the trip bar, so the camera can clear it. */
+  /** Pixels of the map covered from the top by the search bar, trip bar, or status. */
   topPad: number;
   setDark: (d: boolean) => void;
   setFollow: (id: string | null) => void;
