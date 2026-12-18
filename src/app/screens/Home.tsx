@@ -2,7 +2,6 @@ import { useNavigate } from "react-router-dom";
 import { useData } from "../data";
 import { Icon } from "../icons";
 import { useT } from "../i18n";
-import { isGarageRoute } from "../lib/format";
 import { useStore } from "../store";
 import { FilterChip, IconButton, LineBadge } from "../ui";
 import { LinesScreen } from "./Lines";
@@ -27,20 +26,16 @@ export function SearchPill() {
   );
 }
 
-/** The selected lines as removable chips, plus a shortcut to pick more. */
+/** The selected lines as removable chips. Hidden when the map is showing every line. */
 export function SelectedChips() {
   const t = useT();
-  const navigate = useNavigate();
-  const { index, snapshot } = useData();
+  const { index } = useData();
   const selected = useStore((s) => s.selected);
-  const showGarage = useStore((s) => s.showGarage);
   const toggle = useStore((s) => s.toggleRoute);
   const clear = useStore((s) => s.clearSelected);
+  if (!selected.length) return null;
   return (
     <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 pb-1" role="group" aria-label={t("selectedLines")}>
-      <FilterChip leading={<Icon name="add" size={18} />} onClick={() => navigate("/lines")}>
-        {selected.length ? t("lines") : t("pickLines")}
-      </FilterChip>
       {selected.map((id) => {
         const r = index?.routesById.get(id);
         if (!r) return null;
@@ -54,13 +49,6 @@ export function SelectedChips() {
         <FilterChip leading={<Icon name="close" size={18} />} onClick={clear}>
           {t("clear")}
         </FilterChip>
-      )}
-      {!selected.length && snapshot && (
-        <span className="self-center whitespace-nowrap rounded-full bg-surface-container-high/90 px-3 py-1 text-xs text-on-surface-variant">
-          {t("vehiclesOnMap", {
-            n: snapshot.vehicles.filter((v) => showGarage || !isGarageRoute(v.r, index?.routesById.get(v.r)?.short)).length,
-          })}
-        </span>
       )}
     </div>
   );

@@ -4,7 +4,7 @@ import type { RouteInfo } from "../../shared/types";
 import { useData } from "../data";
 import { Icon } from "../icons";
 import { useT, type Key } from "../i18n";
-import { onColor, hexToCss, routeKind, type RouteKind } from "../lib/format";
+import { onColor, hexToCss, isGarageRoute, routeKind, type RouteKind } from "../lib/format";
 import { haptic } from "../native/haptics";
 import { paths } from "../routes";
 import { useStore } from "../store";
@@ -165,9 +165,14 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const { index, snapshot } = useData();
   const showIdleLines = useStore((s) => s.showIdleLines);
+  const showGarage = useStore((s) => s.showGarage);
   const selected = useStore((s) => s.selected);
   const counts = new Map<string, number>();
-  for (const v of snapshot?.vehicles ?? []) counts.set(v.r, (counts.get(v.r) ?? 0) + 1);
+  let onMap = 0;
+  for (const v of snapshot?.vehicles ?? []) {
+    counts.set(v.r, (counts.get(v.r) ?? 0) + 1);
+    if (showGarage || !isGarageRoute(v.r, index?.routesById.get(v.r)?.short)) onMap++;
+  }
 
   const groups = KIND_ORDER.map((k) => ({
     kind: k,
@@ -180,7 +185,20 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
 
   return (
     <div className="pb-4">
-      {!embedded && <PanelHeader title={t("lines")} onBack={() => navigate("/")} backLabel={t("back")} />}
+      {!embedded && (
+        <PanelHeader
+          title={t("lines")}
+          onBack={() => navigate("/")}
+          backLabel={t("back")}
+          actions={
+            snapshot ? (
+              <span className="whitespace-nowrap pr-3 text-sm tabular-nums text-on-surface-variant">
+                {t("vehiclesOnMap", { n: onMap })}
+              </span>
+            ) : undefined
+          }
+        />
+      )}
       <PresetBar />
       {groups.map((g) => (
         <section key={g.kind} aria-label={t(KIND_LABEL[g.kind])}>

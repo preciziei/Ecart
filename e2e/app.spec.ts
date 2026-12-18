@@ -6,7 +6,6 @@ async function ready(page: Page) {
   await page.goto("/");
   // The loading overlay disappears once the static bundle is in.
   await expect(page.getByText("Loading the network")).toBeHidden();
-  await expect(page.getByText(/\d+ vehicles/).first()).toBeVisible();
 }
 
 test("shows live vehicles and the main navigation", async ({ page }, info) => {
@@ -15,6 +14,9 @@ test("shows live vehicles and the main navigation", async ({ page }, info) => {
   await expect(page.getByRole("link", { name: "Lines" })).toBeVisible();
   await expect(page.getByRole("button", { name: "My location" })).toBeVisible();
   if (!isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
+  await page.getByRole("link", { name: "Lines" }).click();
+  await expect(page.getByRole("heading", { name: "Lines" })).toBeVisible();
+  await expect(page.getByText(/\d+ vehicles/)).toBeVisible();
 });
 
 test("selects several lines and keeps them after a reload", async ({ page }) => {
@@ -123,7 +125,8 @@ test("keeps working offline with the last known data", async ({ page, context })
     await navigator.serviceWorker.ready;
   });
   await page.reload();
-  await expect(page.getByText(/\d+ vehicles/).first()).toBeVisible();
+  await page.getByRole("link", { name: "Lines" }).click();
+  await expect(page.getByText(/\d+ vehicles/)).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText(/You are offline/)).toBeVisible();
