@@ -21,7 +21,7 @@ import {
 } from "./map-data";
 import { isGarageRoute, isUnknownRoute } from "./lib/format";
 import { paths, useFocus } from "./routes";
-import { useStore } from "./store";
+import { requestLocation, useStore } from "./store";
 import { buildScheme, type Role } from "./theme";
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -34,9 +34,10 @@ const TWEEN_MS = 3000;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FRAME_MS = 800;
 const PAD_SETTLE_MS = 200;
-/** Wait for the sheet or the desktop panel to finish moving before fitting the city. */
-const CITY_SETTLE_MS = 320;
-const CITY_MAX_ZOOM = 13;
+/** Wait for the sheet or the desktop panel to finish moving before flying to GPS. */
+const GPS_SETTLE_MS = 320;
+const GPS_ZOOM = 15.5;
+const FOLLOW_ZOOM = 16;
 /** A drag in this window is the Follow tap (or the camera jump it starts), not a decision to look elsewhere. */
 const FOLLOW_DRAG_GRACE_MS = 600;
 
@@ -356,6 +357,8 @@ export function MapView() {
   const { pathname } = useLocation();
   const menusClosed = panel === "collapsed" && pathname !== "/search";
   const me = useStore((s) => s.me);
+  const locating = useStore((s) => s.locating);
+  const locError = useStore((s) => s.locError);
   const sheetPad = useStore((s) => s.sheetPad);
   const topPad = useStore((s) => s.topPad);
 
@@ -366,6 +369,11 @@ export function MapView() {
   const raf = useRef(0);
   const followRef = useRef<string | null>(null);
   const followSince = useRef(0);
+  /** The initial Follow fly owns the camera until it finishes, so per-frame jumpTo does not cancel it. */
+  const followFlying = useRef(false);
+  const followFlyToken = useRef(0);
+  const followFramed = useRef<string | null>(null);
+  const followPad = useRef<string | null>(null);
   const initialDark = useRef(dark);
   const currentStyleDark = useRef(dark);
   const framedTarget = useRef<string | null>(null);
@@ -375,7 +383,16 @@ export function MapView() {
   const reasonRef = useRef<string | null>(null);
   if (follow !== followRef.current) {
     followRef.current = follow;
-    if (follow) followSince.current = performance.now();
+    if (follow) {
+      followSince.current = performance.now();
+      // Follow is an explicit request to look at the vehicle, even after a drag.
+      userMoved.current = false;
+      if (useStore.getState().autoPan) followFlying.current = true;
+    } else {
+      followFlying.current = false;
+      followFramed.current = null;
+      followPad.current = null;
+    }
   }
 
   const vehicle = useMemo(
@@ -383,19 +400,19 @@ export function MapView() {
     [focus.vehicleId, snapshot],
   );
 
-  // A new thing to look at (or closing every menu) is allowed to move the camera again.
+  // A new thing to look at, or collapsing the sheet with nothing selected, may move the camera again.
   const frameReason = !autoPan
     ? "off"
-    : menusClosed
-      ? "city"
-      : focus.stopId
-        ? `s:${focus.stopId}`
-        : focus.lineId
-          ? `l:${focus.lineId}`
-          : focus.vehicleId
-            ? `v:${focus.vehicleId}`
-            : openStation
-              ? `st:${openStation}`
+    : focus.stopId
+      ? `s:${focus.stopId}`
+      : focus.lineId
+        ? `l:${focus.lineId}`
+        : focus.vehicleId
+          ? `v:${focus.vehicleId}`
+          : openStation
+            ? `st:${openStation}`
+            : menusClosed
+              ? "gps"
               : "none";
   if (reasonRef.current !== frameReason) {
     reasonRef.current = frameReason;
@@ -516,8 +533,8 @@ export function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !index || styleVersion === 0) return;
-    if (!autoPan || menusClosed || userMoved.current) {
-      if (!autoPan || menusClosed) framedStation.current = null;
+    if (!autoPan || userMoved.current) {
+      if (!autoPan) framedStation.current = null;
       return;
     }
     if (!openStation) {
@@ -546,7 +563,7 @@ export function MapView() {
     }
     const timer = window.setTimeout(apply, PAD_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [openStation, index, styleVersion, topPad, sheetPad, autoPan, menusClosed]);
+  }, [openStation, index, styleVersion, topPad, sheetPad, autoPan]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -589,7 +606,7 @@ export function MapView() {
     }
     setData(map, "veh", { type: "FeatureCollection", features });
     const fid = followRef.current;
-    if (fid) {
+    if (fid && !followFlying.current) {
       const f = features.find((x) => x.properties?.id === fid);
       if (f) map.jumpTo({ center: (f.geometry as GeoJSON.Point).coordinates as [number, number] });
     }
@@ -642,7 +659,7 @@ export function MapView() {
     if (renderFrame(now)) startLoop();
     // renderFrame/startLoop only touch refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshot, index, selected, focus.vehicleId, focus.lineId, vehicle, showGarage, showUnknown, styleVersion]);
+  }, [snapshot, index, selected, focus.vehicleId, focus.lineId, vehicle, follow, showGarage, showUnknown, styleVersion]);
 
   /* ---- user location ---- */
   useEffect(() => {
@@ -654,42 +671,96 @@ export function MapView() {
     });
   }, [me, styleVersion]);
 
-  /* ---- camera: frame what the URL points at, or the city once every menu is closed ---- */
+  /* ---- camera: fly to a followed vehicle, then let jumpTo keep it centered ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!autoPan || !follow) {
+      followFlying.current = false;
+      return;
+    }
+    if (!map || styleVersion === 0) return;
+    if (userMoved.current) {
+      followFlying.current = false;
+      return;
+    }
+    const v = snapshot?.vehicles.find((x) => x.id === follow);
+    if (!v) return;
+    const first = followFramed.current !== follow;
+    const key = `${Math.round(topPad)}:${Math.round(sheetPad)}`;
+    if (!first && followPad.current === key) return;
+
+    const timer = window.setTimeout(() => {
+      if (followRef.current !== follow) return;
+      if (userMoved.current) {
+        followFlying.current = false;
+        return;
+      }
+      const a = anim.current.get(follow);
+      let center: [number, number] = [v.lon, v.lat];
+      if (a) {
+        const k = reducedMotion() ? 1 : Math.min(1, (performance.now() - a.t0) / TWEEN_MS);
+        const e = 1 - (1 - k) ** 2;
+        center = [a.from[0] + (a.to[0] - a.from[0]) * e, a.from[1] + (a.to[1] - a.from[1]) * e];
+      }
+      if (first) {
+        const token = ++followFlyToken.current;
+        followFlying.current = true;
+        const done = () => {
+          if (followFlyToken.current === token) followFlying.current = false;
+        };
+        map.once("moveend", done);
+        map.flyTo({ center, zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), essential: true });
+        requestAnimationFrame(() => {
+          if (!map.isMoving()) done();
+        });
+        followFramed.current = follow;
+      } else {
+        // Padding changed. Recenter without the zoom a fresh fit would apply.
+        map.jumpTo({ center });
+      }
+      followPad.current = key;
+    }, PAD_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [follow, snapshot, topPad, sheetPad, autoPan, styleVersion]);
+
+  /* ---- camera: frame the URL target, or GPS when the sheet is closed and nothing is selected ---- */
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !bundle || !index || styleVersion === 0 || !autoPan || userMoved.current) return;
-    if (follow && (menusClosed || follow === focus.vehicleId)) return;
+    // Follow flies once, then jumpTo tracks. Fitting the nearby stops would zoom back out.
+    if (follow && follow === focus.vehicleId) return;
 
-    if (menusClosed) {
-      const pts: [number, number][] = [];
-      for (const s of index.stopsById.values()) pts.push([s.lon, s.lat]);
-      if (pts.length === 0) return;
-      const key = `city:${Math.round(topPad)}:${Math.round(sheetPad)}`;
-      if (framedKey.current === key && framedTarget.current === "city") return;
-      const apply = () => {
+    const vehicles = snapshot?.vehicles ?? [];
+    const target = focus.stopId ? `s:${focus.stopId}` : focus.lineId ? `l:${focus.lineId}` : focus.vehicleId ? `v:${focus.vehicleId}` : null;
+    if (!target) {
+      // An open station is framed on its own. GPS is only the idle map.
+      if (openStation || !menusClosed) {
+        framedTarget.current = null;
+        framedKey.current = null;
+        return;
+      }
+      if (!me) {
+        if (!locating && !locError) requestLocation();
+        return;
+      }
+      const key = `gps:${Math.round(topPad)}:${Math.round(sheetPad)}`;
+      if (framedTarget.current === "gps" && framedKey.current === key) return;
+      const timer = window.setTimeout(() => {
         if (userMoved.current) return;
+        const pos = useStore.getState().me;
+        if (!pos) return;
         map.resize();
-        framePoints(map, pts, CITY_MAX_ZOOM);
-        framedTarget.current = "city";
+        map.flyTo({ center: [pos.lon, pos.lat], zoom: GPS_ZOOM, essential: true });
+        framedTarget.current = "gps";
         framedKey.current = key;
-      };
-      const timer = window.setTimeout(apply, CITY_SETTLE_MS);
+      }, GPS_SETTLE_MS);
       return () => window.clearTimeout(timer);
     }
 
-    const target = focus.stopId ? `s:${focus.stopId}` : focus.lineId ? `l:${focus.lineId}` : focus.vehicleId ? `v:${focus.vehicleId}` : null;
-    if (!target) {
-      framedTarget.current = null;
-      framedKey.current = null;
-      return;
-    }
-    // Follow recenters this vehicle every frame. A later padding change must not zoom back out.
-    if (focus.vehicleId && follow === focus.vehicleId) return;
-
-    const vehicles = snapshot?.vehicles ?? [];
     const lineCount = focus.lineId ? vehicles.filter((v) => v.r === focus.lineId).length : 0;
     const key = `${Math.round(topPad)}:${Math.round(sheetPad)}:${lineCount}`;
     const apply = () => {
+      if (userMoved.current) return false;
       if (focus.stopId) {
         const s = index.stopsById.get(focus.stopId);
         if (!s) return false;
@@ -720,7 +791,7 @@ export function MapView() {
       framedKey.current = key;
     }, PAD_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed]);
+  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed, openStation, me, locating, locError]);
 
   /* ---- external camera requests (locate button) ---- */
   useEffect(() => {

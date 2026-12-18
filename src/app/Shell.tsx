@@ -27,15 +27,26 @@ import { fmtAge, hexToCss, onColor } from "./lib/format";
 const DETAIL = /^\/(line|stop|vehicle|settings)(\/|$)/;
 const SHEET_EASE = "transform 0.28s cubic-bezier(0.2, 0, 0, 1)";
 
-/** Active tab toggles the menu. On desktop, any other rail item reopens a closed panel. */
+const NEXT_DETENT: Record<Detent, Detent> = {
+  collapsed: "half",
+  half: "expanded",
+  expanded: "collapsed",
+};
+
+/** Active phone tab steps closed, half, full. Desktop toggles the side panel. A closed sheet opens when switching tabs. */
 function onNavClick(e: { preventDefault: () => void }, active: boolean, desktop: boolean) {
-  const { panel, setPanel } = useStore.getState();
+  const { panel, setPanel, menuHidden, setMenuHidden } = useStore.getState();
   if (active) {
     e.preventDefault();
-    setPanel(panel === "collapsed" ? "half" : "collapsed");
+    if (!desktop && menuHidden) {
+      setMenuHidden(false);
+      setPanel("half");
+      return;
+    }
+    setPanel(desktop ? (panel === "collapsed" ? "half" : "collapsed") : NEXT_DETENT[panel]);
     return;
   }
-  if (desktop && panel === "collapsed") setPanel("half");
+  if (panel === "collapsed") setPanel("half");
 }
 
 function showVehicleMenu() {
@@ -746,10 +757,14 @@ export function Shell() {
     setMenuHidden(false);
     setTrip(null);
   }, [focus.vehicleId, setMenuHidden, setTrip]);
-  // A line, stop, vehicle, or settings screen opens at full height.
+  // A line drops the phone sheet so the route is visible. Stop, vehicle, and settings open at full height.
   useEffect(() => {
+    if (!desktop && pathname.startsWith("/line/")) {
+      setPanel("collapsed");
+      return;
+    }
     if (DETAIL.test(pathname)) setPanel("expanded");
-  }, [pathname, setPanel]);
+  }, [pathname, desktop, setPanel]);
   // Android back reopens the vehicle menu while it is hidden. The stop picker registers later and wins.
   useBackHandler(() => {
     if (!menuHidden) return false;

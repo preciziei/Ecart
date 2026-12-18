@@ -54,7 +54,7 @@ interface State {
   dynamicMapColor: boolean;
   /** Recolor the app and map from the open line. On by default. */
   dynamicLineColor: boolean;
-  /** Frame a line, stop, vehicle, station, or the whole city when the menus close. On by default. */
+  /** Frame a line, stop, vehicle, or station. With nothing selected, a closed sheet flies to your position. On by default. */
   autoPan: boolean;
   hydrated: boolean;
 
@@ -215,7 +215,7 @@ export const useStore = create<State>()(
       setTrackAccent: (trackAccent) => set({ trackAccent }),
       startFollow: (id) => {
         haptic();
-        set({ follow: id, menuHidden: true });
+        set({ follow: id, menuHidden: true, panel: "collapsed" });
       },
       setMenuHidden: (menuHidden) => set({ menuHidden }),
       setPanel: (panel) => set({ panel }),
