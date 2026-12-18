@@ -24,6 +24,7 @@ function Root() {
   const dynamicColor = useStore((s) => s.dynamicColor);
   const sysAccent = useStore((s) => s.systemAccent);
   const setSystemAccent = useStore((s) => s.setSystemAccent);
+  const trackAccent = useStore((s) => s.trackAccent);
   const accent = dynamicColor ? sysAccent : null;
 
   useEffect(() => {
@@ -32,7 +33,7 @@ function Root() {
 
   useEffect(() => {
     const apply = () => {
-      const dark = applyTheme(seed, mode, accent);
+      const dark = applyTheme(seed, mode, accent, trackAccent);
       setDark(dark);
       syncSystemBars(dark);
     };
@@ -41,7 +42,7 @@ function Root() {
     const m = matchMedia("(prefers-color-scheme: dark)");
     m.addEventListener("change", apply);
     return () => m.removeEventListener("change", apply);
-  }, [seed, mode, accent, setDark]);
+  }, [seed, mode, accent, trackAccent, setDark]);
 
   useEffect(() => {
     document.documentElement.lang = lang;

@@ -30,9 +30,10 @@ const TWEEN_MS = 3000;
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Seed the map should paint with. Material You wins when it is on and Android has reported a color. */
+/** Seed the map should paint with. A tracked line wins, then Material You, then the chosen seed. */
 function mapSeed(): string {
   const s = useStore.getState();
+  if (s.trackAccent) return s.trackAccent;
   return s.dynamicColor && s.systemAccent ? s.systemAccent : s.seed;
 }
 
@@ -242,7 +243,8 @@ export function MapView() {
   const seed = useStore((s) => s.seed);
   const dynamicColor = useStore((s) => s.dynamicColor);
   const systemAccent = useStore((s) => s.systemAccent);
-  const accent = dynamicColor && systemAccent ? systemAccent : seed;
+  const trackAccent = useStore((s) => s.trackAccent);
+  const accent = trackAccent ?? (dynamicColor && systemAccent ? systemAccent : seed);
   const showGarage = useStore((s) => s.showGarage);
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);

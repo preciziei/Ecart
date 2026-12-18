@@ -115,6 +115,8 @@ export function SettingsScreen() {
   const setShowGarage = useStore((s) => s.setShowGarage);
   const showIdleLines = useStore((s) => s.showIdleLines);
   const setShowIdleLines = useStore((s) => s.setShowIdleLines);
+  const dynamicMapColor = useStore((s) => s.dynamicMapColor);
+  const setDynamicMapColor = useStore((s) => s.setDynamicMapColor);
   const navigate = useNavigate();
   const { available, install } = useInstallPrompt();
 
@@ -201,6 +203,7 @@ export function SettingsScreen() {
       </div>
 
       <SectionTitle>{t("map")}</SectionTitle>
+      <Switch checked={dynamicMapColor} onChange={setDynamicMapColor} label={t("dynamicMapColor")} />
       <Switch checked={showGarage} onChange={setShowGarage} label={t("showGarage")} />
       <Switch checked={showIdleLines} onChange={setShowIdleLines} label={t("showIdleLines")} />
 

@@ -86,10 +86,11 @@ const LS_ACCENT = "ecart.accent";
 /**
  * Applies the theme to the document. Returns whether dark mode is active.
  * `accent` (the Android system color) overrides the seed when Material You is on, and is cached for the next first paint.
+ * `live` paints over both for the open vehicle and is never stored.
  */
-export function applyTheme(seed: string, mode: ThemeMode, accent: string | null = null): boolean {
+export function applyTheme(seed: string, mode: ThemeMode, accent: string | null = null, live: string | null = null): boolean {
   const dark = resolveDark(mode);
-  const scheme = buildScheme(accent ?? seed, dark);
+  const scheme = buildScheme(live ?? accent ?? seed, dark);
   const root = document.documentElement;
   for (const role of ROLES) root.style.setProperty(`--md-${kebab(role)}`, scheme[role]);
   root.classList.toggle("dark", dark);

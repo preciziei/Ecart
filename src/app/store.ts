@@ -45,8 +45,10 @@ interface State {
   devOptions: boolean;
   /** Draw vehicles parked on the garage routes (65 trams, 59 buses). Off by default. */
   showGarage: boolean;
-  /** List lines that currently have no vehicles. On by default. */
+  /** List lines that currently have no vehicles. Off by default. */
   showIdleLines: boolean;
+  /** Recolor the app and map from the open vehicle's line. On by default. */
+  dynamicMapColor: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -67,6 +69,7 @@ interface State {
   setDevOptions: (b: boolean) => void;
   setShowGarage: (b: boolean) => void;
   setShowIdleLines: (b: boolean) => void;
+  setDynamicMapColor: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -76,6 +79,8 @@ interface State {
   follow: string | null;
   /** The vehicle sheet is closed while following, until the line badge opens it again. */
   menuHidden: boolean;
+  /** Live theme override while a vehicle is open. Not persisted. */
+  trackAccent: string | null;
   trip: Trip | null;
   me: Me | null;
   locating: boolean;
@@ -86,6 +91,7 @@ interface State {
   topPad: number;
   setDark: (d: boolean) => void;
   setFollow: (id: string | null) => void;
+  setTrackAccent: (hex: string | null) => void;
   /** Follow this vehicle and close its menu. */
   startFollow: (id: string) => void;
   setMenuHidden: (b: boolean) => void;
@@ -115,7 +121,8 @@ export const useStore = create<State>()(
       autoInstall: true,
       devOptions: false,
       showGarage: false,
-      showIdleLines: true,
+      showIdleLines: false,
+      dynamicMapColor: true,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -155,12 +162,14 @@ export const useStore = create<State>()(
       setDevOptions: (devOptions) => set({ devOptions }),
       setShowGarage: (showGarage) => set({ showGarage }),
       setShowIdleLines: (showIdleLines) => set({ showIdleLines }),
+      setDynamicMapColor: (dynamicMapColor) => set({ dynamicMapColor }),
 
       dark: false,
       systemAccent: null,
       setSystemAccent: (systemAccent) => set({ systemAccent }),
       follow: null,
       menuHidden: false,
+      trackAccent: null,
       trip: null,
       me: null,
       locating: false,
@@ -169,6 +178,7 @@ export const useStore = create<State>()(
       topPad: 0,
       setDark: (dark) => set({ dark }),
       setFollow: (follow) => set({ follow }),
+      setTrackAccent: (trackAccent) => set({ trackAccent }),
       startFollow: (id) => {
         haptic();
         set({ follow: id, menuHidden: true });
@@ -199,6 +209,7 @@ export const useStore = create<State>()(
         devOptions: s.devOptions,
         showGarage: s.showGarage,
         showIdleLines: s.showIdleLines,
+        dynamicMapColor: s.dynamicMapColor,
       }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },

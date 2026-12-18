@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { haversine } from "../../shared/geo";
@@ -16,8 +16,20 @@ import { Button, IconButton, LineBadge } from "../ui";
 import { EtaText } from "./common";
 
 const ART_W = 360;
-const ART_H = 132;
-const TRACK_Y = 100;
+const ART_H = 40;
+const TRACK_Y = 20;
+const PAD = 16;
+const WAVE = 32;
+
+/** Upcoming visit of a stop, or the one just passed when the vehicle is already beyond it. */
+function visitIndex(stops: readonly string[], stopId: string, minIdx: number): number {
+  const ahead = stopIndexFrom(stops, stopId, minIdx);
+  if (ahead >= 0) return ahead;
+  for (let i = Math.min(minIdx, stops.length) - 1; i >= 0; i--) {
+    if (stops[i] === stopId) return i;
+  }
+  return -1;
+}
 
 function stopsAhead(stops: readonly string[], minIdx: number): { id: string; index: number }[] {
   const seen = new Set<string>();
@@ -52,7 +64,7 @@ function BigEta({ sec }: { sec: number | undefined }) {
   );
 }
 
-function LineButton({ route }: { route: RouteInfo | undefined }) {
+function LineButton({ route, plain = false }: { route: RouteInfo | undefined; plain?: boolean }) {
   const t = useT();
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   return (
@@ -62,7 +74,7 @@ function LineButton({ route }: { route: RouteInfo | undefined }) {
       onClick={() => setMenuHidden(false)}
       className="state grid h-12 min-w-12 shrink-0 place-items-center rounded-2xl px-1 text-primary"
     >
-      {route ? <LineBadge route={route} size="lg" /> : <Icon name="bus" />}
+      {route && !plain ? <LineBadge route={route} size="lg" /> : <Icon name="bus" />}
     </button>
   );
 }
@@ -83,104 +95,89 @@ function journeyLayout(stopDist: readonly number[], vehDist: number, fromIdx: nu
   return { veh: frac(vehD), board: frac(boardD), dest: frac(destD), stops };
 }
 
+/** One hump that leaves the straight track and settles back onto it. */
+function wavePath(x0: number, x1: number, y: number): string {
+  const span = x1 - x0;
+  const amp = Math.min(5, span * 0.16);
+  const peak = y - amp;
+  return `M${x0} ${y} C${x0 + span * 0.3} ${y} ${x0 + span * 0.4} ${peak} ${x0 + span * 0.55} ${peak} C${x0 + span * 0.75} ${peak} ${x1 - span * 0.15} ${y} ${x1} ${y}`;
+}
+
 function JourneyArt({
-  dark,
   color,
   veh,
   board,
   dest,
   stops,
 }: {
-  dark: boolean;
   color: string;
   veh: number;
   board: number;
   dest: number;
   stops: number[];
 }) {
-  const gid = useId().replace(/:/g, "");
-  const x = (f: number) => 32 + Math.min(1, Math.max(0, f)) * (328 - 32);
+  const x = (f: number) => PAD + Math.min(1, Math.max(0, f)) * (ART_W - PAD * 2);
   const vx = x(veh);
   const bx = x(board);
   const dx = x(dest);
-  const skyTop = dark ? "var(--md-surface-container-high)" : "var(--md-primary-container)";
+  const colorFrom = Math.min(vx, bx);
+  const colorTo = Math.max(vx, bx);
+  const waveLen = Math.min(WAVE, Math.max(0, vx - colorFrom));
+  const showWave = waveLen >= 8;
+  const waveStart = vx - waveLen;
+  const straightTo = showWave ? waveStart : colorTo;
+  const near = (a: number, b: number) => Math.abs(a - b) < 12;
   return (
-    <div className="relative mt-2" aria-hidden="true">
+    <div className="relative mt-1" aria-hidden="true">
       <svg viewBox={`0 0 ${ART_W} ${ART_H}`} className="block h-auto w-full" style={{ color: hexToCss(color) }}>
-        <defs>
-          <linearGradient id={`${gid}-sky`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={skyTop} />
-            <stop offset="1" stopColor="var(--md-surface-container-low)" />
-          </linearGradient>
-        </defs>
-        <rect width={ART_W} height={ART_H} rx="20" fill={`url(#${gid}-sky)`} />
-        {dark ? (
-          <path d="M288 18a13 13 0 1 0 12 20 10 10 0 1 1-12-20z" fill="var(--md-surface-container-lowest)" />
-        ) : (
-          <>
-            <circle cx="304" cy="30" r="16" fill="var(--md-tertiary-container)" />
-            <circle cx="304" cy="30" r="8" fill="var(--md-tertiary)" />
-          </>
-        )}
-        <g fill="var(--md-tertiary-container)">
-          <rect x="20" y="64" width="16" height="34" rx="4" />
-          <rect x="40" y="48" width="12" height="50" rx="4" />
-          <rect x="56" y="58" width="18" height="40" rx="4" />
-        </g>
-        <g fill="var(--md-secondary-container)">
-          <rect x="176" y="56" width="14" height="40" rx="4" />
-          <rect x="194" y="42" width="22" height="54" rx="4" />
-          <rect x="220" y="62" width="12" height="34" rx="4" />
-        </g>
-        <ellipse cx="78" cy="128" rx="108" ry="38" fill="var(--md-primary-container)" />
-        <ellipse cx="230" cy="136" rx="150" ry="46" fill="var(--md-tertiary-container)" />
-        <ellipse cx="340" cy="128" rx="70" ry="32" fill="var(--md-secondary-container)" />
-        {bx - vx > 6 && (
+        {dx - Math.max(vx, bx) > 1 && (
           <line
-            x1={vx}
+            x1={Math.max(vx, bx)}
             y1={TRACK_Y}
-            x2={bx}
+            x2={dx}
             y2={TRACK_Y}
-            stroke="currentColor"
-            strokeWidth="5"
+            stroke="var(--md-outline-variant)"
+            strokeWidth="4"
             strokeLinecap="round"
-            strokeDasharray="1.5 10"
           />
         )}
-        <line
-          x1={Math.min(bx, dx)}
-          y1={TRACK_Y}
-          x2={Math.max(bx, dx)}
-          y2={TRACK_Y}
-          stroke="currentColor"
-          strokeWidth="6"
-          strokeLinecap="round"
-        />
+        {straightTo - colorFrom > 1 && (
+          <line
+            x1={colorFrom}
+            y1={TRACK_Y}
+            x2={straightTo}
+            y2={TRACK_Y}
+            stroke="currentColor"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+        )}
+        {showWave && (
+          <path d={wavePath(waveStart, vx, TRACK_Y)} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+        )}
         {stops.map((f, i) => {
           const sx = x(f);
-          if (Math.abs(sx - bx) < 10 || Math.abs(sx - dx) < 10) return null;
-          return <circle key={i} cx={sx} cy={TRACK_Y} r="3.5" fill="var(--md-surface)" stroke="currentColor" strokeWidth="2.5" />;
+          if (near(sx, vx) || near(sx, bx) || near(sx, dx)) return null;
+          return (
+            <circle key={i} cx={sx} cy={TRACK_Y} r="3" fill="var(--md-surface-container-high)" stroke="currentColor" strokeWidth="2" />
+          );
         })}
-        <g transform={`translate(${bx} ${TRACK_Y})`}>
-          <path d="M0 2c-7-9-8-14-8-18a8 8 0 0 1 16 0c0 4-1 9-8 18z" fill="currentColor" />
-          <circle cy="-16" r="3" fill="var(--md-surface)" />
-        </g>
-        <g transform={`translate(${dx} ${TRACK_Y - 26})`}>
-          <path d="M1 0v28" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-          <path d="M2 1h16l-4 6 4 6H2z" fill="var(--md-tertiary)" />
-        </g>
+        {!near(bx, vx) && (
+          <circle cx={bx} cy={TRACK_Y} r="5" fill="var(--md-surface-container-high)" stroke="currentColor" strokeWidth="2.5" />
+        )}
+        <circle cx={dx} cy={TRACK_Y} r="4.5" fill="var(--md-tertiary)" />
       </svg>
       <div
-        className="absolute grid h-8 w-11 place-items-center rounded-lg shadow-elev2 transition-[left] duration-700 ease-out"
+        className="absolute grid h-6 w-7 place-items-center rounded-md shadow-elev2 transition-[left] duration-700 ease-out"
         style={{
           left: `${(vx / ART_W) * 100}%`,
           top: `${(TRACK_Y / ART_H) * 100}%`,
-          transform: "translate(-50%, -130%)",
+          transform: "translate(-50%, -50%)",
           background: hexToCss(color),
           color: onColor(color),
         }}
       >
-        <Icon name="bus" size={18} />
+        <Icon name="bus" size={16} />
       </div>
     </div>
   );
@@ -312,7 +309,6 @@ export function TripBar() {
   const locError = useStore((s) => s.locError);
   const trip = useStore((s) => s.trip);
   const setTrip = useStore((s) => s.setTrip);
-  const dark = useStore((s) => s.dark);
   const setTopPad = useStore((s) => s.setTopPad);
   const [picker, setPicker] = useState<"from" | "to" | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -344,7 +340,7 @@ export function TripBar() {
   const mine = trip?.vehicleId === v?.id ? trip : null;
   const fromId = mine?.from ?? null;
   const toId = mine?.to ?? null;
-  const fromIdx = v && pattern && fromId ? stopIndexFrom(pattern.stops, fromId, v.ni) : -1;
+  const fromIdx = v && pattern && fromId ? visitIndex(pattern.stops, fromId, v.ni) : -1;
   const toIdx = pattern && toId && fromIdx >= 0 ? stopIndexFrom(pattern.stops, toId, fromIdx + 1) : -1;
   const age = v ? Math.max(0, (now - v.ts) / 1000) : 0;
   const progress = v && pattern && fromIdx >= 0 ? tripProgress(v, pattern, fromIdx, toIdx, age) : null;
@@ -452,7 +448,7 @@ export function TripBar() {
           {exit}
         </div>
         {route && (
-          <JourneyArt dark={dark} color={route.color} veh={layout.veh} board={layout.board} dest={layout.dest} stops={layout.stops} />
+          <JourneyArt color={route.color} veh={layout.veh} board={layout.board} dest={layout.dest} stops={layout.stops} />
         )}
         <button
           type="button"
@@ -523,7 +519,7 @@ export function TripBar() {
     body = (
       <div className="py-1 pr-1 pl-1">
         <div className="flex items-center gap-1">
-          <LineButton route={route} />
+          <LineButton route={route} plain />
           <button
             type="button"
             onClick={openFrom}

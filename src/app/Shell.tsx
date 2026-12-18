@@ -20,7 +20,7 @@ import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
 import { Button, Fab, LineBadge, Snackbar, cx } from "./ui";
-import { fmtAge } from "./lib/format";
+import { fmtAge, hexToCss } from "./lib/format";
 
 const NAV: { to: string; icon: IconName; label: "map" | "lines" | "nearby" | "saved"; match: (p: string) => boolean }[] = [
   { to: "/", icon: "map", label: "map", match: (p) => p === "/" || p.startsWith("/vehicle") || p.startsWith("/search") },
@@ -376,9 +376,18 @@ export function Shell() {
   const menuHidden = useStore((s) => s.menuHidden);
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   const setTrip = useStore((s) => s.setTrip);
+  const { snapshot, index } = useData();
+  const dynamicMapColor = useStore((s) => s.dynamicMapColor);
+  const setTrackAccent = useStore((s) => s.setTrackAccent);
   useEffect(() => {
     if (follow && follow !== focus.vehicleId) setFollow(null);
   }, [follow, focus.vehicleId, setFollow]);
+  useEffect(() => {
+    const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
+    const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
+    const next = dynamicMapColor && route ? hexToCss(route.color) : null;
+    if (useStore.getState().trackAccent !== next) setTrackAccent(next);
+  }, [dynamicMapColor, focus.vehicleId, snapshot, index, setTrackAccent]);
   // A different vehicle (or none) starts with its menu open and no trip carried over.
   useEffect(() => {
     setMenuHidden(false);
