@@ -1,14 +1,15 @@
 import { useNavigate, useParams } from "react-router-dom";
-import { useData, useNow } from "../data";
+import { useData, useMediaQuery, useNow } from "../data";
 import { useT } from "../i18n";
 import { fmtAge } from "../lib/format";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
 import { photoLicenseName } from "../photos";
 import { photoFor } from "../vehicle-files";
-import { Button, ListItem, LineBadge, PanelHeader, SectionTitle, cx } from "../ui";
+import { Button, IconButton, ListItem, LineBadge, PanelHeader, SectionTitle, cx } from "../ui";
 import { Icon } from "../icons";
 import { EtaText } from "./common";
+import { TripCard } from "./Trip";
 
 function Stat({ label, value, unit, dim }: { label: string; value: string; unit?: string; dim?: boolean }) {
   return (
@@ -35,7 +36,21 @@ export function VehicleScreen() {
   const beginTrip = useStore((s) => s.beginTrip);
   const endTrip = useStore((s) => s.endTrip);
 
+  const desktop = useMediaQuery("(min-width: 840px)");
   const v = snapshot?.vehicles.find((x) => x.id === id);
+  const tracking = trip?.vehicleId === id;
+  if (tracking && desktop && v && index && bundle) {
+    return (
+      <div>
+        <div className="flex items-center px-1">
+          <IconButton icon="back" label={t("back")} onClick={back} />
+        </div>
+        <div className="px-3 pb-3">
+          <TripCard />
+        </div>
+      </div>
+    );
+  }
   if (!v || !index || !bundle) {
     return (
       <div>
@@ -49,7 +64,6 @@ export function VehicleScreen() {
   const pattern = v.p >= 0 ? bundle.patterns[v.p] : undefined;
   const age = Math.max(0, (now - v.ts) / 1000);
   const following = follow === v.id;
-  const tracking = trip?.vehicleId === v.id;
   const upcoming = pattern ? pattern.stops.slice(v.ni, v.ni + v.e.length) : [];
 
   return (

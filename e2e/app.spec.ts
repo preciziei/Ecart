@@ -2,11 +2,10 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 const isPhone = (name: string) => name === "phone";
 
-/** Phone sheet starts half-open, and a line collapses it. ArrowUp walks it to full height. */
+/** Phone sheet starts small. One ArrowUp reaches the tall sheet, which stays short of the top. */
 async function openSheet(page: Page, info: TestInfo) {
   if (!isPhone(info.project.name)) return;
   const slider = page.getByRole("slider", { name: "Sheet height" });
-  await slider.press("ArrowUp");
   await slider.press("ArrowUp");
 }
 
@@ -59,9 +58,10 @@ test("selects several lines and keeps them after a reload", async ({ page }, inf
   await expect(group.getByRole("checkbox", { name: "Line 28" })).toBeHidden();
 });
 
-test("saves a set of lines and reapplies it", async ({ page }) => {
+test("saves a set of lines and reapplies it", async ({ page }, info) => {
   await ready(page);
   await page.goto("/lines");
+  await openSheet(page, info);
   await page.getByRole("checkbox", { name: "Line 1", exact: true }).click();
   await page.getByRole("checkbox", { name: "Line 50", exact: true }).click();
   await page.getByRole("button", { name: "Save this selection" }).click();
@@ -93,7 +93,7 @@ test("search ignores diacritics and opens a stop with arrivals", async ({ page }
   await expect(page.getByText(/\d+ min|Now/).first()).toBeVisible();
 });
 
-test("tracks a vehicle across screens, then ends the trip", async ({ page }) => {
+test("tracks a vehicle across screens, then ends the trip", async ({ page }, info) => {
   await ready(page);
   await page.goto("/stop/s3");
   const row = page.getByRole("button", { name: /IS-/ }).first();
@@ -104,7 +104,7 @@ test("tracks a vehicle across screens, then ends the trip", async ({ page }) => 
   await expect(page.getByText("km/h").first()).toBeVisible();
   await expect(page.getByText("Next stops")).toBeVisible();
   await page.getByRole("button", { name: "Track", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Active trip" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Where do you board?" })).toBeVisible();
   await page.getByRole("link", { name: "Lines" }).click();
   await expect(page.getByRole("heading", { name: "Lines" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Active trip" })).toBeVisible();
@@ -116,7 +116,8 @@ test("tracks a vehicle across screens, then ends the trip", async ({ page }) => 
   await page.getByRole("button", { name: "Add destination" }).click();
   await page.getByRole("list", { name: "Stops" }).getByRole("button").first().click();
   await expect(page.getByRole("heading", { name: /^To / })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Board in|Board at|Get off/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Board now|Board in|Board at|Get off/ })).toBeVisible();
+  if (isPhone(info.project.name)) await page.getByRole("slider", { name: "Sheet height" }).press("ArrowUp");
   await page.getByRole("button", { name: "End trip" }).click();
   await expect(page.getByRole("button", { name: "Active trip" })).toHaveCount(0);
 });

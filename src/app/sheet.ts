@@ -1,23 +1,32 @@
-export type Detent = "collapsed" | "half" | "expanded";
+/** Phone sheet heights. `collapsed` only hides the desktop side panel. */
+export type Detent = "collapsed" | "small" | "big";
 
-/** Visible pixels when the sheet is closed down to its handle. */
-export const COLLAPSED_PX = 48;
+/** Lowest phone sheet, as a fraction of the area above the nav. */
+export const SMALL_FRAC = 0.38;
+/** Tall phone sheet. The rest of that area stays map. */
+export const BIG_FRAC = 0.72;
+/** Small is at least this tall when the slot allows it. */
+export const SMALL_MIN_PX = 160;
+/** Map kept visible above either phone sheet. */
+export const MAP_PEEK_PX = 140;
 
 /** A flick faster than this moves one detent instead of settling on the nearest. px per ms. */
 export const FLICK_PX_PER_MS = 0.6;
 
-const ORDER: Detent[] = ["collapsed", "half", "expanded"];
+const ORDER = ["small", "big"] as const;
 
-/** Pixel height of each detent for the current slot. Never taller than the slot. */
-export function sheetDetents(slot: number): Record<Detent, number> {
-  const expanded = Math.max(0, Math.round(slot));
-  const collapsed = Math.min(COLLAPSED_PX, expanded);
-  const half = Math.max(collapsed, Math.min(expanded, Math.round(expanded * 0.5)));
-  return { collapsed, half, expanded };
+/** Pixel height of each phone detent. Neither reaches the top of the slot. */
+export function sheetDetents(slot: number): Record<"small" | "big", number> {
+  const room = Math.max(0, Math.round(slot));
+  const cap = Math.max(0, room - MAP_PEEK_PX);
+  const small = Math.min(cap, Math.max(Math.min(SMALL_MIN_PX, cap), Math.round(room * SMALL_FRAC)));
+  const big = Math.min(cap, Math.max(small, Math.round(room * BIG_FRAC)));
+  return { small, big };
 }
 
 export function detentVisible(detent: Detent, slot: number): number {
-  return sheetDetents(slot)[detent];
+  const d = sheetDetents(slot);
+  return detent === "big" ? d.big : d.small;
 }
 
 /**
@@ -25,9 +34,13 @@ export function detentVisible(detent: Detent, slot: number): number {
  * `velocity` is px/ms, positive when the sheet is moving up.
  * A flick moves one detent from the release position. A slow drag lands on the nearest.
  */
-export function settleSheet(visible: number, velocity: number, detents: Record<Detent, number>): Detent {
-  const px = Math.min(detents.expanded, Math.max(detents.collapsed, visible));
-  let from: Detent = "collapsed";
+export function settleSheet(
+  visible: number,
+  velocity: number,
+  detents: Record<"small" | "big", number>,
+): "small" | "big" {
+  const px = Math.min(detents.big, Math.max(detents.small, visible));
+  let from: "small" | "big" = "small";
   let dist = Infinity;
   for (const d of ORDER) {
     const dd = Math.abs(detents[d] - px);

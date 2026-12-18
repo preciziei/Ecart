@@ -13,6 +13,7 @@ import { ExploreScreen } from "./screens/Explore";
 import { LineScreen } from "./screens/Line";
 import { LinesScreen } from "./screens/Lines";
 import { TripPill } from "./TripPill";
+import { TripCard } from "./screens/Trip";
 import { TripRuntime } from "./TripRuntime";
 import { SavedScreen } from "./screens/Saved";
 import { SearchScreen } from "./screens/Search";
@@ -21,28 +22,27 @@ import { SettingsScreen } from "./screens/Settings";
 import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
-import { COLLAPSED_PX, detentVisible, settleSheet, sheetDetents, type Detent } from "./sheet";
+import { detentVisible, settleSheet, sheetDetents, type Detent } from "./sheet";
 import { Button, Fab, IconButton, Snackbar, cx } from "./ui";
 import { fmtAge, hexToCss } from "./lib/format";
 
 const DETAIL = /^\/(line|stop|vehicle|settings)(\/|$)/;
 const SHEET_EASE = "transform 0.28s cubic-bezier(0.2, 0, 0, 1)";
 
-const NEXT_DETENT: Record<Detent, Detent> = {
-  collapsed: "half",
-  half: "expanded",
-  expanded: "collapsed",
-};
-
-/** Active phone tab steps closed, half, full. Desktop toggles the side panel. A closed sheet opens when switching tabs. */
+/** Active phone tab steps between small and big. Desktop toggles the side panel. A closed panel opens when switching tabs. */
 function onNavClick(e: { preventDefault: () => void }, active: boolean, desktop: boolean) {
-  const { panel, setPanel } = useStore.getState();
-  if (active) {
-    e.preventDefault();
-    setPanel(desktop ? (panel === "collapsed" ? "half" : "collapsed") : NEXT_DETENT[panel]);
+  const { panel, setPanel, tripSheet, setTripSheet } = useStore.getState();
+  if (!desktop && tripSheet) {
+    setTripSheet(false);
+    setPanel("small");
     return;
   }
-  if (panel === "collapsed") setPanel("half");
+  if (active) {
+    e.preventDefault();
+    setPanel(desktop ? (panel === "collapsed" ? "small" : "collapsed") : panel === "big" ? "small" : "big");
+    return;
+  }
+  if (panel === "collapsed") setPanel("small");
 }
 
 type NavLabel = "explore" | "lines" | "saved";
@@ -233,7 +233,7 @@ function useInset(variable: "--safe-top" | "--safe-bottom") {
 
 /* ---------- bottom sheet (phones) ---------- */
 
-const DETENT_VALUE: Record<Detent, number> = { collapsed: 0, half: 1, expanded: 2 };
+const DETENT_VALUE: Record<Detent, number> = { collapsed: 0, small: 0, big: 1 };
 
 type Drag = {
   pointerId: number;
@@ -270,7 +270,7 @@ function BottomSheet({ children }: { children: ReactNode }) {
   const navTop = box.inner - NAV_H - safeBottom;
   const sheetBottomY = Math.min(box.top + box.height, navTop);
   const sheetTopLimit = box.top + (box.top > 1 ? 0 : safeTop);
-  const slot = Math.max(COLLAPSED_PX, Math.round(sheetBottomY - sheetTopLimit));
+  const slot = Math.max(0, Math.round(sheetBottomY - sheetTopLimit));
   const bottomOffset = Math.round(box.inner - sheetBottomY);
   const slotRef = useRef(slot);
   const bottomRef = useRef(bottomOffset);
@@ -318,14 +318,10 @@ function BottomSheet({ children }: { children: ReactNode }) {
     [],
   );
 
-  // Android back steps expanded to half, then half to the handle, then leaves the screen.
+  // Android back steps the tall sheet down to small, then leaves the screen.
   useBackHandler(() => {
-    if (panel === "expanded") {
-      setPanel("half");
-      return true;
-    }
-    if (panel === "half") {
-      setPanel("collapsed");
+    if (panel === "big") {
+      setPanel("small");
       return true;
     }
     return false;
@@ -340,7 +336,7 @@ function BottomSheet({ children }: { children: ReactNode }) {
     d.lastT = e.timeStamp;
     const raw = d.startVisible + (d.startY - e.clientY);
     const detents = sheetDetents(slotRef.current);
-    d.visible = resist(raw, detents.collapsed, detents.expanded);
+    d.visible = resist(raw, detents.small, detents.big);
     paint(d.visible, false);
     publish(d.visible);
   };
@@ -403,8 +399,8 @@ function BottomSheet({ children }: { children: ReactNode }) {
     const dy = e.clientY - d.startY;
     if (Math.abs(dy) < 8) return;
     const atTop = (scrollerRef.current?.scrollTop ?? 0) <= 0;
-    const expanded = panelRef.current === "expanded";
-    const canDrag = (dy > 0 && atTop) || (dy < 0 && !expanded);
+    const tall = panelRef.current === "big";
+    const canDrag = (dy > 0 && atTop) || (dy < 0 && !tall);
     if (!canDrag) {
       drag.current = null;
       return;
@@ -421,11 +417,11 @@ function BottomSheet({ children }: { children: ReactNode }) {
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowUp") setPanel(panel === "collapsed" ? "half" : "expanded");
-    if (e.key === "ArrowDown") setPanel(panel === "expanded" ? "half" : "collapsed");
+    if (e.key === "ArrowUp") setPanel("big");
+    if (e.key === "ArrowDown") setPanel("small");
   };
 
-  const scrollable = panel === "expanded" && !dragging;
+  const scrollable = panel === "big" && !dragging;
 
   return (
     <section
@@ -445,7 +441,7 @@ function BottomSheet({ children }: { children: ReactNode }) {
         tabIndex={0}
         aria-label={t("sheetHeight")}
         aria-valuemin={0}
-        aria-valuemax={2}
+        aria-valuemax={1}
         aria-valuenow={DETENT_VALUE[panel]}
         onKeyDown={onKey}
         onPointerDown={onHandleDown}
@@ -458,7 +454,6 @@ function BottomSheet({ children }: { children: ReactNode }) {
       </div>
       <div
         ref={scrollerRef}
-        inert={panel === "collapsed"}
         onPointerDown={onBodyDown}
         onPointerMove={onBodyMove}
         onPointerUp={finish}
@@ -613,19 +608,17 @@ function useShortcuts(desktop: boolean) {
           navigate("/");
           return;
         }
-        const { panel, setPanel } = useStore.getState();
+        const { panel, setPanel, setTripSheet } = useStore.getState();
         if (desktop) {
           if (panel !== "collapsed") {
             setPanel("collapsed");
             return;
           }
-        } else if (panel === "expanded") {
-          setPanel("half");
-          return;
-        } else if (panel === "half") {
-          setPanel("collapsed");
+        } else if (panel === "big") {
+          setPanel("small");
           return;
         }
+        setTripSheet(false);
         if (pathname !== "/") navigate("/");
         return;
       }
@@ -633,6 +626,7 @@ function useShortcuts(desktop: boolean) {
       if (e.key === "/") {
         e.preventDefault();
         useStore.getState().setDestination(null);
+        useStore.getState().setTripSheet(false);
         navigate("/search");
       } else if (e.key.toLowerCase() === "f") {
         const id = useStore.getState().trip?.vehicleId ?? focus.vehicleId;
@@ -677,11 +671,20 @@ export function Shell() {
   useEffect(() => {
     if (follow && focus.vehicleId && follow !== focus.vehicleId) setFollow(null);
   }, [follow, focus.vehicleId, setFollow]);
+  const tripSheet = useStore((s) => s.tripSheet);
+  const setTripSheet = useStore((s) => s.setTripSheet);
   const seenTrip = useRef<string | null>(null);
   useEffect(() => {
-    if (tripId && tripId !== seenTrip.current && !desktop) setPanel("collapsed");
+    if (!desktop && panel === "collapsed") setPanel("small");
+  }, [desktop, panel, setPanel]);
+  useEffect(() => {
+    if (tripId && tripId !== seenTrip.current && !desktop) {
+      setPanel("small");
+      setTripSheet(true);
+    }
+    if (!tripId) setTripSheet(false);
     seenTrip.current = tripId;
-  }, [tripId, desktop, setPanel]);
+  }, [tripId, desktop, setPanel, setTripSheet]);
   useEffect(() => {
     const vehicleRoute =
       dynamicMapColor && focus.vehicleId && index
@@ -697,14 +700,15 @@ export function Shell() {
   useEffect(() => {
     setOpenStation(null);
   }, [pathname, setOpenStation]);
-  // A line drops the phone sheet so the route is visible. Stop, vehicle, and settings open at full height.
+  // A line keeps the phone sheet small so the route stays on the map. Stop, vehicle, and settings open tall.
   useEffect(() => {
+    if (!desktop && tripSheet) return;
     if (!desktop && pathname.startsWith("/line/")) {
-      setPanel("collapsed");
+      setPanel("small");
       return;
     }
-    if (DETAIL.test(pathname)) setPanel("expanded");
-  }, [pathname, desktop, setPanel]);
+    if (DETAIL.test(pathname)) setPanel("big");
+  }, [pathname, desktop, tripSheet, setPanel]);
 
   const isSearch = pathname === "/search";
   const sheetHidden = desktop || isSearch;
@@ -723,7 +727,7 @@ export function Shell() {
             <IconButton icon="close" label={t("close")} onClick={() => setPanel("collapsed")} className="absolute top-1 right-1 z-10" />
             {tripId && (
               <div className="relative z-10 shrink-0 px-3 pt-3 pr-14">
-                <TripPill />
+                <TripPill expandable={focus.vehicleId !== tripId} />
               </div>
             )}
             <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto [&_header]:pr-12">
@@ -765,12 +769,18 @@ export function Shell() {
       )}
       {!desktop && !isSearch && (
         <BottomSheet>
-          <div key={pathname} className={cx("fade-in", tripId && "pb-20")}>
-            <Content />
-          </div>
+          {tripId && tripSheet ? (
+            <div className="fade-in">
+              <TripCard variant={panel === "big" ? "card" : "compact"} />
+            </div>
+          ) : (
+            <div key={pathname} className={cx("fade-in", tripId && "pb-20")}>
+              <Content />
+            </div>
+          )}
         </BottomSheet>
       )}
-      {!desktop && tripId && !isSearch && (
+      {!desktop && tripId && !tripSheet && !isSearch && (
         <div className="fixed inset-x-0 z-40 px-3" style={{ bottom: `calc(${NAV_H}px + var(--safe-bottom) + 8px)` }}>
           <TripPill expand="up" />
         </div>

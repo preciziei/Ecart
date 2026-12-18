@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { tripShouldEnd } from "../shared/trip";
 import { useNow } from "./data";
 import { translate } from "./i18n";
-import { fmtEta } from "./lib/format";
+import { ETA_NOW_SEC, fmtEta } from "./lib/format";
 import { syncTripAlert, type TripNote } from "./native/trip-notify";
 import { useStore } from "./store";
 import { useActiveTrip } from "./trip-state";
@@ -18,7 +18,10 @@ function noteFor(view: ActiveTripView, lang: "ro" | "en"): TripNote {
   else if (p?.phase === "alight") text = t("getOffNext");
   else if (p?.phase === "arrived") text = t("arrived");
   else if (p?.phase === "riding") text = t("getOffIn", { n: p.stopsToDest, t: p.secsToDest != null ? fmtEta(p.secsToDest, t("now")) : "–" });
-  else if (p?.phase === "waiting") text = t("boardInShort", { t: p.secsToBoard != null ? fmtEta(p.secsToBoard, t("now")) : "–" });
+  else if (p?.phase === "waiting") {
+    const due = p.secsToBoard != null && p.secsToBoard < ETA_NOW_SEC;
+    text = due ? t("boardNow") : t("boardInShort", { t: p.secsToBoard != null ? fmtEta(p.secsToBoard, t("now")) : "–" });
+  }
   else if (p?.phase === "passed") text = t("missedStop");
   return {
     title: p?.phase === "alight" ? t("getOffAlert") : title,

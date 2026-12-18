@@ -7,7 +7,7 @@ import type { RouteInfo } from "../../shared/types";
 import { useData, useMediaQuery, useNow } from "../data";
 import { Icon, type IconName } from "../icons";
 import { useT } from "../i18n";
-import { etaMinutes, fmtDist, fmtEta, hexToCss, norm, onColor, routeKind } from "../lib/format";
+import { ETA_NOW_SEC, etaMinutes, fmtDist, fmtEta, hexToCss, norm, onColor, routeKind } from "../lib/format";
 import { useBackHandler } from "../native/back";
 import { haptic } from "../native/haptics";
 import { paths } from "../routes";
@@ -44,7 +44,7 @@ function clockAt(now: number, sec: number, lang: Lang): string {
 function BigEta({ sec }: { sec: number | undefined }) {
   const t = useT();
   if (sec == null) return <span className="text-4xl font-medium leading-none">–</span>;
-  if (sec < 45) return <span className="text-4xl font-medium leading-none">{t("now")}</span>;
+  if (sec < ETA_NOW_SEC) return <span className="text-4xl font-medium leading-none">{t("now")}</span>;
   const m = etaMinutes(sec);
   if (m >= 60) return <span className="text-3xl font-medium leading-none tabular-nums">{fmtEta(sec, t("now"))}</span>;
   return (
@@ -288,8 +288,8 @@ function StopPicker({
   return desktop ? body : createPortal(body, document.body);
 }
 
-/** Boarding and destination for the active trip. Stays mounted from the trip pill on every screen. */
-export function TripCard() {
+/** Boarding and destination for the active trip. `compact` is the short phone sheet. */
+export function TripCard({ variant = "card" }: { variant?: "compact" | "card" }) {
   const t = useT();
   const desktop = useMediaQuery("(min-width: 840px)");
   const view = useActiveTrip();
@@ -387,11 +387,33 @@ export function TripCard() {
     else if (progress.phase === "riding") phaseLabel = t("getOffIn", { n: progress.stopsToDest, t: time });
     else if (progress.phase === "waiting") {
       phaseLabel =
-        progress.secsToBoard != null && progress.secsToBoard < 45
+        progress.secsToBoard != null && progress.secsToBoard < ETA_NOW_SEC
           ? t("boardAt", { x: fromName })
           : t("boardIn", { t: progress.secsToBoard != null ? fmtEta(progress.secsToBoard, t("now")) : "–", x: fromName });
     }
-    body = (
+    if (variant === "compact") {
+      body = (
+        <div className="flex items-start gap-2 p-2">
+          <LineButton route={route} vehicleId={v.id} />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-lg font-medium text-on-surface">{t("toStop", { x: toName })}</h2>
+            {fromName && <p className="truncate text-sm text-on-surface">{fromName}</p>}
+            <button
+              type="button"
+              onClick={progress.phase === "waiting" ? openFrom : () => setPicker("to")}
+              className={
+                progress.phase === "alight"
+                  ? "state mt-1 w-full rounded-xl py-1 text-left text-base font-medium text-tertiary"
+                  : "state mt-1 w-full rounded-xl py-1 text-left text-sm text-on-surface"
+              }
+              aria-live="polite"
+            >
+              {phaseLabel}
+            </button>
+          </div>
+        </div>
+      );
+    } else body = (
       <div className="p-2">
         <div className="flex items-start gap-1">
           <LineButton route={route} vehicleId={v?.id} />

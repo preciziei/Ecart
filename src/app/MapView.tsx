@@ -390,6 +390,7 @@ export function MapView() {
   const currentStyleDark = useRef(dark);
   const framedTarget = useRef<string | null>(null);
   const framedKey = useRef<string | null>(null);
+  const framedTrip = useRef<string | null>(null);
   const framedStation = useRef<string | null>(null);
   const userMoved = useRef(false);
   const reasonRef = useRef<string | null>(null);
@@ -411,6 +412,15 @@ export function MapView() {
     () => (focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined),
     [focus.vehicleId, snapshot],
   );
+  const tripId = trip?.vehicleId ?? null;
+  const tripVehicle = useMemo(
+    () => (tripId ? snapshot?.vehicles.find((v) => v.id === tripId) : undefined),
+    [tripId, snapshot],
+  );
+  const tripVehicleRef = useRef(tripVehicle);
+  tripVehicleRef.current = tripVehicle;
+  // The trip owns the camera until the rider opens a stop, a line, or a different vehicle.
+  const lookingAtTrip = !!tripId && !focus.stopId && !focus.lineId && (!focus.vehicleId || focus.vehicleId === tripId);
   // Camera follow yields while the rider is looking at a stop, a line, or a different vehicle.
   const followCam = !!follow && !focus.stopId && !focus.lineId && (!focus.vehicleId || focus.vehicleId === follow);
   const followCamRef = useRef(false);
@@ -423,9 +433,11 @@ export function MapView() {
       ? `s:${focus.stopId}`
       : focus.lineId
         ? `l:${focus.lineId}`
-        : focus.vehicleId
-          ? `v:${focus.vehicleId}`
-          : openStation
+        : lookingAtTrip
+          ? `trip:${tripId}:${trip?.from ?? ""}:${trip?.to ?? ""}:${me ? 1 : 0}:${tripVehicle ? 1 : 0}`
+          : focus.vehicleId
+            ? `v:${focus.vehicleId}`
+            : openStation
             ? `st:${openStation}`
             : menusClosed
               ? "gps"
@@ -525,8 +537,14 @@ export function MapView() {
 
   /* ---- route lines and stops ---- */
   const vehicleRoute = vehicle?.r;
-  const drawn = useMemo(() => drawnRoutes(selected, focus.lineId, vehicleRoute), [selected, focus.lineId, vehicleRoute]);
-  const vehiclePattern = vehicle && bundle && vehicle.p >= 0 ? bundle.patterns[vehicle.p] : undefined;
+  const tripRoute = tripVehicle?.r;
+  const drawn = useMemo(() => {
+    if (lookingAtTrip) return new Set(tripRoute ? [tripRoute] : []);
+    return drawnRoutes(selected, focus.lineId, vehicleRoute);
+  }, [lookingAtTrip, tripRoute, selected, focus.lineId, vehicleRoute]);
+  const focusPattern = vehicle && bundle && vehicle.p >= 0 ? bundle.patterns[vehicle.p] : undefined;
+  const tripPattern = tripVehicle && bundle && tripVehicle.p >= 0 ? bundle.patterns[tripVehicle.p] : undefined;
+  const vehiclePattern = lookingAtTrip ? tripPattern : focusPattern;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !bundle || !index || styleVersion === 0) return;
@@ -644,12 +662,13 @@ export function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !index || styleVersion === 0) return;
-    const visible = visibleRouteSet(selected, focus.lineId, vehicleRoute);
+    const visible = lookingAtTrip ? new Set(tripRoute ? [tripRoute] : []) : visibleRouteSet(selected, focus.lineId, vehicleRoute);
     applyBadgeZoom(map, visible !== null);
     const now = performance.now();
     const wall = Date.now();
     const next = new Map<string, Anim>();
     for (const v of snapshot?.vehicles ?? []) {
+      if (lookingAtTrip && v.id !== tripId) continue;
       if (visible && !visible.has(v.r) && v.id !== focus.vehicleId && v.id !== follow) continue;
       const short = index.routesById.get(v.r)?.short;
       const garage = isGarageRoute(v.r, short);
@@ -657,7 +676,8 @@ export function MapView() {
       // Garage and unknown assignments stay off the map unless their setting is on. The open vehicle still draws.
       if (garage && !showGarage && v.id !== focus.vehicleId && v.id !== follow) continue;
       if (unknown && !showUnknown && v.id !== focus.vehicleId && v.id !== follow) continue;
-      const props = vehicleProps(v, index, wall, focus.vehicleId ?? follow ?? undefined);
+      const highlighted = focus.vehicleId ?? (lookingAtTrip ? tripId || undefined : undefined) ?? follow ?? undefined;
+      const props = vehicleProps(v, index, wall, highlighted);
       ensureBadge(map, props);
       const to: [number, number] = [v.lon, v.lat];
       const prev = anim.current.get(v.id);
@@ -674,7 +694,7 @@ export function MapView() {
     if (renderFrame(now)) startLoop();
     // renderFrame/startLoop only touch refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshot, index, selected, focus.vehicleId, focus.lineId, vehicle, follow, showGarage, showUnknown, styleVersion]);
+  }, [snapshot, index, selected, focus.vehicleId, focus.lineId, vehicle, follow, showGarage, showUnknown, styleVersion, lookingAtTrip, tripId, tripRoute]);
 
   /* ---- user location ---- */
   useEffect(() => {
@@ -749,12 +769,48 @@ export function MapView() {
     return () => window.clearTimeout(timer);
   }, [follow, followCam, snapshot, topPad, sheetPad, autoPan, styleVersion]);
 
+  /* ---- camera: fit the rider, the bus, and the two stops. Not on every position tick. ---- */
+  const tripPointKey = lookingAtTrip
+    ? `${tripId}:${trip?.from ?? ""}:${trip?.to ?? ""}:${me ? 1 : 0}:${tripVehicle ? 1 : 0}:${Math.round(topPad)}:${Math.round(sheetPad)}`
+    : "";
+  useEffect(() => {
+    if (!lookingAtTrip) {
+      framedTrip.current = null;
+      return;
+    }
+    if (followCam) return;
+    const map = mapRef.current;
+    if (!map || !index || styleVersion === 0 || !autoPan || userMoved.current) return;
+    if (!tripPointKey || framedTrip.current === tripPointKey) return;
+    const fromId = trip?.from ?? null;
+    const toId = trip?.to ?? null;
+    const timer = window.setTimeout(() => {
+      if (userMoved.current) return;
+      const m = mapRef.current;
+      if (!m) return;
+      const pts: [number, number][] = [];
+      const pos = useStore.getState().me;
+      if (pos) pts.push([pos.lon, pos.lat]);
+      const bus = tripVehicleRef.current;
+      if (bus) pts.push([bus.lon, bus.lat]);
+      for (const id of [fromId, toId]) {
+        if (!id) continue;
+        const stop = index.stopsById.get(id);
+        if (stop) pts.push([stop.lon, stop.lat]);
+      }
+      if (pts.length === 0) return;
+      framePoints(m, pts, 16);
+      framedTrip.current = tripPointKey;
+    }, PAD_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [lookingAtTrip, followCam, tripPointKey, autoPan, styleVersion, index, trip?.from, trip?.to]);
+
   /* ---- camera: frame the URL target, or GPS when the sheet is closed and nothing is selected ---- */
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !bundle || !index || styleVersion === 0 || !autoPan || userMoved.current) return;
-    // Follow flies once, then jumpTo tracks. Fitting the nearby stops would zoom back out.
-    if (followCam) return;
+    // Follow flies once, then jumpTo tracks. The trip fit owns the camera while it is what you're looking at.
+    if (followCam || lookingAtTrip) return;
 
     const vehicles = snapshot?.vehicles ?? [];
     const target = focus.stopId ? `s:${focus.stopId}` : focus.lineId ? `l:${focus.lineId}` : focus.vehicleId ? `v:${focus.vehicleId}` : null;
@@ -817,7 +873,7 @@ export function MapView() {
       framedKey.current = key;
     }, PAD_SETTLE_MS);
     return () => window.clearTimeout(timer);
-  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, followCam, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed, openStation, me, locating, locError]);
+  }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, followCam, lookingAtTrip, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed, openStation, me, locating, locError]);
 
   /* ---- external camera requests (locate button) ---- */
   useEffect(() => {

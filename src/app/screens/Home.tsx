@@ -12,6 +12,7 @@ export function TopBar({ desktop }: { desktop: boolean }) {
   const selected = useStore((s) => s.selected);
   const openSearch = () => {
     useStore.getState().setDestination(null);
+    useStore.getState().setTripSheet(false);
     navigate("/search");
   };
   return (
@@ -41,7 +42,8 @@ export function TopBar({ desktop }: { desktop: boolean }) {
           label={t("settings")}
           className="bg-surface-container-high shadow-elev2"
           onClick={() => {
-            useStore.getState().setPanel("expanded");
+            useStore.getState().setTripSheet(false);
+            useStore.getState().setPanel("big");
             navigate("/settings");
           }}
         />

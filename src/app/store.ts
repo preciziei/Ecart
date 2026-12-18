@@ -106,10 +106,12 @@ interface State {
   setSystemAccent: (hex: string | null) => void;
   follow: string | null;
   /**
-   * Phone sheet detent. Collapsed is the handle only.
-   * On desktop, collapsed hides the side panel; half and expanded both show it.
+   * Phone sheet detent: small or big. Neither covers the map.
+   * On desktop, collapsed hides the side panel; small and big both show it.
    */
   panel: Detent;
+  /** Phone sheet is showing the trip instead of the current page. */
+  tripSheet: boolean;
   /** Live theme override while a vehicle or line is open. Not persisted. */
   trackAccent: string | null;
   /** Station whose stops are shown ungrouped on the map. Cleared when the tab changes. */
@@ -135,6 +137,7 @@ interface State {
   /** Keep the map camera on this vehicle until the rider pans. */
   startFollow: (id: string) => void;
   setPanel: (d: Detent) => void;
+  setTripSheet: (b: boolean) => void;
   setTrip: (trip: Trip | null) => void;
   /** Start tracking a vehicle. The trip stays up while the rider uses the rest of the app. */
   beginTrip: (trip: Pick<Trip, "vehicleId"> & Partial<Pick<Trip, "patternKey" | "from" | "to">>) => void;
@@ -227,7 +230,8 @@ export const useStore = create<State>()(
       systemAccent: null,
       setSystemAccent: (systemAccent) => set({ systemAccent }),
       follow: null,
-      panel: "half",
+      panel: "small",
+      tripSheet: false,
       trackAccent: null,
       openStation: null,
       setOpenStation: (openStation) => set({ openStation }),
@@ -248,6 +252,7 @@ export const useStore = create<State>()(
         set({ follow: id });
       },
       setPanel: (panel) => set({ panel }),
+      setTripSheet: (tripSheet) => set({ tripSheet }),
       setTrip: (trip) => {
         setTripActive(trip != null);
         set({ trip });
@@ -256,7 +261,9 @@ export const useStore = create<State>()(
         haptic();
         setTripActive(true);
         set({
-          follow: trip.vehicleId,
+          follow: null,
+          panel: "small",
+          tripSheet: true,
           trip: {
             vehicleId: trip.vehicleId,
             patternKey: trip.patternKey ?? null,
@@ -267,11 +274,16 @@ export const useStore = create<State>()(
             arrivedAt: null,
           },
         });
+        requestLocation();
       },
       patchTrip: (partial) => set((s) => (s.trip ? { trip: { ...s.trip, ...partial } } : s)),
       endTrip: () => {
         setTripActive(false);
-        set((s) => ({ trip: null, follow: s.trip && s.follow === s.trip.vehicleId ? null : s.follow }));
+        set((s) => ({
+          trip: null,
+          tripSheet: false,
+          follow: s.trip && s.follow === s.trip.vehicleId ? null : s.follow,
+        }));
       },
       setDestination: (destination) => set({ destination }),
       setOriginStopId: (originStopId) => set({ originStopId }),

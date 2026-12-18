@@ -89,9 +89,12 @@ export function etaMinutes(sec: number): number {
   return Math.max(0, Math.round(sec / 60));
 }
 
-/** Compact duration for countdowns: "3 min", "1 h 5 min". `now` is shown for under 45 s. */
+/** Under this, a countdown reads as "now" instead of a minute count. */
+export const ETA_NOW_SEC = 45;
+
+/** Compact duration for countdowns: "3 min", "1 h 5 min". `now` is shown for under {@link ETA_NOW_SEC}. */
 export function fmtEta(sec: number, nowLabel: string): string {
-  if (sec < 45) return nowLabel;
+  if (sec < ETA_NOW_SEC) return nowLabel;
   const m = etaMinutes(sec);
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
