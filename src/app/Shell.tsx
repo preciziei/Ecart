@@ -293,11 +293,8 @@ function StatusBanner() {
 
 function MapControls({ desktop }: { desktop: boolean }) {
   const t = useT();
-  const focus = useFocus();
   const me = useStore((s) => s.me);
   const locating = useStore((s) => s.locating);
-  const follow = useStore((s) => s.follow);
-  const startFollow = useStore((s) => s.startFollow);
   const onLocate = () => {
     if (me) flyTo(me.lat, me.lon, 15.5);
     requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
@@ -324,15 +321,6 @@ function MapControls({ desktop }: { desktop: boolean }) {
             <span className="h-0.5 w-4 rounded bg-current" />
           </button>
         </div>
-      )}
-      {focus.vehicleId && (desktop || menuHidden) && (
-        <Fab
-          extended
-          icon="nearMe"
-          label={follow === focus.vehicleId ? t("following") : t("follow")}
-          active={follow === focus.vehicleId}
-          onClick={() => startFollow(focus.vehicleId!)}
-        />
       )}
       <Fab icon="locate" label={t("locate")} onClick={onLocate} busy={locating} active={!!me} />
     </div>

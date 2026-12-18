@@ -68,8 +68,8 @@ test("opens a vehicle from the stop board and shows speed and next stops", async
   await expect(page.getByText("Speed", { exact: true })).toBeVisible();
   await expect(page.getByText("km/h").first()).toBeVisible();
   await expect(page.getByText("Next stops")).toBeVisible();
-  await page.getByRole("button", { name: "Follow" }).first().click();
-  await expect(page.getByRole("button", { name: "Following" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Follow" }).click();
+  await expect(page.getByRole("button", { name: "Following" })).toHaveCount(0);
   await expect(page.getByText("Speed", { exact: true })).toBeHidden();
   await expect(page.getByRole("button", { name: "Show vehicle details" }).first()).toBeVisible();
   await page.getByRole("button", { name: "Where do you board?" }).click();

@@ -103,7 +103,6 @@ export function Fab({
   active,
   small,
   busy,
-  extended,
 }: {
   icon: IconName;
   label: string;
@@ -111,8 +110,6 @@ export function Fab({
   active?: boolean;
   small?: boolean;
   busy?: boolean;
-  /** Icon plus a text label, for the primary map action. */
-  extended?: boolean;
 }) {
   return (
     <button
@@ -122,14 +119,13 @@ export function Fab({
       aria-pressed={active}
       onClick={onClick}
       className={cx(
-        "state place-items-center rounded-2xl shadow-elev3",
-        extended ? "flex h-14 gap-2 px-5" : cx("grid", small ? "size-12" : "size-14"),
+        "state grid place-items-center rounded-2xl shadow-elev3",
+        small ? "size-12" : "size-14",
         active ? "bg-primary text-on-primary" : "bg-primary-container text-on-primary-container",
         busy && "pulse",
       )}
     >
       <Icon name={icon} size={24} />
-      {extended && <span className="pr-1 text-sm font-medium">{label}</span>}
     </button>
   );
 }
