@@ -60,6 +60,36 @@ function useCover<T extends HTMLElement>(edge: "top" | "bottom", setPad: (px: nu
   return ref;
 }
 
+/** Visible slice of the layout viewport. Shrinks and shifts while the keyboard is open. */
+function useVisualViewport() {
+  const [box, setBox] = useState(() => ({
+    top: 0,
+    height: window.innerHeight,
+    inner: window.innerHeight,
+  }));
+  useEffect(() => {
+    const measure = () => {
+      const vv = window.visualViewport;
+      setBox({
+        top: vv?.offsetTop ?? 0,
+        height: vv?.height ?? window.innerHeight,
+        inner: window.innerHeight,
+      });
+    };
+    measure();
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", measure);
+    vv?.addEventListener("scroll", measure);
+    addEventListener("resize", measure);
+    return () => {
+      vv?.removeEventListener("resize", measure);
+      vv?.removeEventListener("scroll", measure);
+      removeEventListener("resize", measure);
+    };
+  }, []);
+  return box;
+}
+
 function Content() {
   return (
     <Routes>
@@ -263,6 +293,29 @@ function BottomSheet({ children, resetKey, onDismiss }: { children: ReactNode; r
   );
 }
 
+/* ---------- search (phones): grows down from the top, stops above the keyboard ---------- */
+
+function SearchOverlay({ children }: { children: ReactNode }) {
+  const t = useT();
+  const box = useVisualViewport();
+  // The nav stays in view only while the visible area still reaches it. A keyboard covers it.
+  const reserveNav = box.top + box.height > box.inner - NAV_H;
+  const cut = reserveNav ? NAV_H : 0;
+  return (
+    <section
+      aria-label={t("search")}
+      className="search-in fixed inset-x-0 z-20 flex flex-col overflow-hidden bg-surface-container-low"
+      style={{
+        top: box.top,
+        height: `calc(${Math.max(0, box.height - cut)}px - ${reserveNav ? "var(--safe-bottom)" : "0px"})`,
+        paddingTop: box.top > 1 ? undefined : "var(--safe-top)",
+      }}
+    >
+      {children}
+    </section>
+  );
+}
+
 /* ---------- banners ---------- */
 
 function LoadingOverlay() {
@@ -434,16 +487,19 @@ export function Shell() {
   });
 
   const isHome = pathname === "/";
+  const isSearch = pathname === "/search";
 
   return (
     <div className="relative flex h-dvh w-full overflow-hidden bg-surface">
       {desktop && <NavRail />}
       {desktop && !menuHidden && (
-        <aside className="z-20 flex w-[400px] shrink-0 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1 my-3">
-          <div key={pathname} className="fade-in scroll-thin min-h-0 flex-1 overflow-y-auto">
-            <Content />
-          </div>
-        </aside>
+        <div className="flex h-full min-h-0 w-[min(412px,calc(100%-5rem))] min-w-0 shrink flex-col py-3 pr-3">
+          <aside className="z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1">
+            <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
+              <Content />
+            </div>
+          </aside>
+        </div>
       )}
       <main className="relative min-w-0 flex-1">
         <MapView />
@@ -475,7 +531,14 @@ export function Shell() {
         <MapControls desktop={desktop} />
         <LoadingOverlay />
       </main>
-      {!desktop && !isHome && !menuHidden && (
+      {!desktop && isSearch && (
+        <SearchOverlay>
+          <div key={pathname} className="flex min-h-0 flex-1 flex-col">
+            <Content />
+          </div>
+        </SearchOverlay>
+      )}
+      {!desktop && !isHome && !isSearch && !menuHidden && (
         <BottomSheet resetKey={pathname} onDismiss={() => navigate("/")}>
           <div key={pathname} className="fade-in">
             <Content />

@@ -148,6 +148,20 @@ body {
   animation: sheet-in 0.2s ease-out;
 }
 
+@keyframes search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.search-in {
+  animation: search-in 0.2s ease-out;
+}
+
 @keyframes pulse-dot {
   0%,
   100% {

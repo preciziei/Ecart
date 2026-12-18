@@ -100,6 +100,7 @@ export function VehicleScreen() {
             return (
               <ListItem
                 key={`${sid}-${i}`}
+                leading={<span className="w-8 text-right text-base tabular-nums text-on-surface-variant">{i + 1}.</span>}
                 title={stop ? stop.name : sid}
                 trailing={<EtaText seconds={secs} className="text-base font-medium text-on-surface" />}
                 onClick={() => navigate(paths.stop(sid))}

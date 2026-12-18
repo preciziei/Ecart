@@ -44,8 +44,8 @@ export function SearchScreen() {
   );
 
   return (
-    <div className="pb-4">
-      <div className="flex h-16 items-center gap-1 px-2">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <div className="flex h-16 shrink-0 items-center gap-1 px-2">
         <IconButton icon="back" label={t("back")} onClick={back} />
         <input
           autoFocus
@@ -62,68 +62,69 @@ export function SearchScreen() {
         />
         {q && <IconButton icon="close" label={t("clear")} onClick={() => setQ("")} />}
       </div>
-
-      {results && results.routes.length === 0 && results.stops.length === 0 && (
-        <p className="px-4 py-6 text-on-surface-variant">{t("noResults")}</p>
-      )}
-      {results && results.routes.length > 0 && (
-        <>
-          <SectionTitle>{t("lines")}</SectionTitle>
-          {results.routes.map((r) => (
-            <ListItem
-              key={r.id}
-              leading={<LineBadge route={r} size="lg" />}
-              title={r.long || r.short}
-              onClick={() => navigate(paths.line(r.id))}
-            />
-          ))}
-        </>
-      )}
-      {results && results.stops.length > 0 && (
-        <>
-          <SectionTitle>{t("stops")}</SectionTitle>
-          {results.stops.map((s) => (
-            <ListItem
-              key={s.id}
-              leading={<Icon name="stop" className="text-on-surface-variant" />}
-              title={<StopTitle id={s.id} name={s.name} />}
-              subtitle={[...(index?.stopRoutes.get(s.id) ?? [])]
-                .map((rid) => index?.routesById.get(rid)?.short)
-                .filter(Boolean)
-                .join(", ")}
-              onClick={() => navigate(paths.stop(s.id))}
-            />
-          ))}
-        </>
-      )}
-      {!results && suggested.length > 0 && (
-        <>
-          <SectionTitle>{t("recents")}</SectionTitle>
-          {suggested.map((s) => (
-            <ListItem
-              key={s!.id}
-              leading={<Icon name={favorites.includes(s!.id) ? "star" : "history"} className="text-on-surface-variant" />}
-              title={<StopTitle id={s!.id} name={s!.name} />}
-              onClick={() => navigate(paths.stop(s!.id))}
-              trailingAction={
-                favorites.includes(s!.id) ? undefined : (
-                  <IconButton
-                    icon="close"
-                    label={t("removeRecent")}
-                    size={20}
-                    onClick={() => {
-                      const prev = recents;
-                      haptic("light");
-                      removeRecent(s!.id);
-                      toast(t("removed"), { label: t("undo"), onClick: () => restoreRecents(prev) });
-                    }}
-                  />
-                )
-              }
-            />
-          ))}
-        </>
-      )}
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
+        {results && results.routes.length === 0 && results.stops.length === 0 && (
+          <p className="px-4 py-6 text-on-surface-variant">{t("noResults")}</p>
+        )}
+        {results && results.routes.length > 0 && (
+          <>
+            <SectionTitle>{t("lines")}</SectionTitle>
+            {results.routes.map((r) => (
+              <ListItem
+                key={r.id}
+                leading={<LineBadge route={r} size="lg" />}
+                title={r.long || r.short}
+                onClick={() => navigate(paths.line(r.id))}
+              />
+            ))}
+          </>
+        )}
+        {results && results.stops.length > 0 && (
+          <>
+            <SectionTitle>{t("stops")}</SectionTitle>
+            {results.stops.map((s) => (
+              <ListItem
+                key={s.id}
+                leading={<Icon name="stop" className="text-on-surface-variant" />}
+                title={<StopTitle id={s.id} name={s.name} />}
+                subtitle={[...(index?.stopRoutes.get(s.id) ?? [])]
+                  .map((rid) => index?.routesById.get(rid)?.short)
+                  .filter(Boolean)
+                  .join(", ")}
+                onClick={() => navigate(paths.stop(s.id))}
+              />
+            ))}
+          </>
+        )}
+        {!results && suggested.length > 0 && (
+          <>
+            <SectionTitle>{t("recents")}</SectionTitle>
+            {suggested.map((s) => (
+              <ListItem
+                key={s!.id}
+                leading={<Icon name={favorites.includes(s!.id) ? "star" : "history"} className="text-on-surface-variant" />}
+                title={<StopTitle id={s!.id} name={s!.name} />}
+                onClick={() => navigate(paths.stop(s!.id))}
+                trailingAction={
+                  favorites.includes(s!.id) ? undefined : (
+                    <IconButton
+                      icon="close"
+                      label={t("removeRecent")}
+                      size={20}
+                      onClick={() => {
+                        const prev = recents;
+                        haptic("light");
+                        removeRecent(s!.id);
+                        toast(t("removed"), { label: t("undo"), onClick: () => restoreRecents(prev) });
+                      }}
+                    />
+                  )
+                }
+              />
+            ))}
+          </>
+        )}
+      </div>
     </div>
   );
 }

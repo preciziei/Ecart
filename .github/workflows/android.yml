@@ -44,7 +44,7 @@ jobs:
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKM" ] || SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n1)"
           yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" "platforms;android-36"
+          "$SDKM" "platforms;android-37.0"
 
       - uses: gradle/actions/setup-gradle@v4
 
