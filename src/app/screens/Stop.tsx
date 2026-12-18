@@ -6,7 +6,7 @@ import { Share } from "@capacitor/share";
 import { isNative, PUBLIC_URL } from "../platform";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
-import { isGarageRoute } from "../lib/format";
+import { isGarageRoute, isUnknownRoute } from "../lib/format";
 import { IconButton, LineBadge, PanelHeader, SectionTitle, toast } from "../ui";
 import { ArrivalRow, StopTitle, groupByRoute, useArrivals } from "./common";
 
@@ -48,7 +48,8 @@ export function StopScreen() {
 
   const inService = new Set<string>();
   for (const v of snapshot?.vehicles ?? []) {
-    if (isGarageRoute(v.r, index?.routesById.get(v.r)?.short)) continue;
+    const short = index?.routesById.get(v.r)?.short;
+    if (isGarageRoute(v.r, short) || isUnknownRoute(v.r, short)) continue;
     inService.add(v.r);
   }
   const routes = [...(index?.stopRoutes.get(id) ?? [])]

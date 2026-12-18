@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { patternShape, type TransitIndex } from "../../src/app/data";
-import { routeFeatures, routeFramePoints, stopFeatures, vehicleFramePoints, visibleRouteSet } from "../../src/app/map-data";
+import { markerRank, routeFeatures, routeFramePoints, stopFeatures, vehicleFramePoints, vehicleProps, visibleRouteSet } from "../../src/app/map-data";
 import { encodePolyline } from "../../src/shared/geo";
 import type { LiveVehicle, PatternInfo, RouteInfo, StaticBundle, StopInfo } from "../../src/shared/types";
 
@@ -146,5 +146,24 @@ describe("camera frame points", () => {
     const other = veh({ id: "other", r: "9", lon: 28, lat: 48 });
     const shapePts = [pat, back].flatMap((p) => patternShape(bundle, p).map(([lat, lon]) => [lon, lat] as [number, number]));
     expect(routeFramePoints(bundle, both, "8", [mine, other])).toEqual([...shapePts, [27.7, 47.2]]);
+  });
+});
+
+describe("marker rank", () => {
+  it("puts the open vehicle first and keeps everyone else stable", () => {
+    expect(markerRank("v1", true)).toBe(0);
+    const rank = markerRank("v1", false);
+    expect(rank).toBe(markerRank("v1", false));
+    expect(rank).toBeGreaterThan(0);
+    expect(rank).toBeLessThanOrEqual(10000);
+    expect(markerRank("v1", false)).not.toBe(markerRank("v2", false));
+
+    const idx = index([], [], [route("8")]);
+    const open = vehicleProps(veh({ id: "v1", r: "8" }), idx, 0, "v1");
+    const other = vehicleProps(veh({ id: "v1", r: "8" }), idx, 0);
+    expect(open.rank).toBe(0);
+    expect(open.sel).toBe(1);
+    expect(other.rank).toBe(rank);
+    expect(other.badge).toBe("badge-1565c0");
   });
 });

@@ -35,9 +35,19 @@ export function isGarageRoute(routeId: string, short?: string): boolean {
   return !!name && GARAGE_ROUTES.has(name);
 }
 
-/** Glyph on the map dot. Garage vehicles share one letter instead of 59 or 65. */
+/**
+ * A route id the timetable does not know (Tranzy uses 75). Absent from the bundle, so there is
+ * no short name. Once the id shows up in a later bundle it is a normal line.
+ */
+export function isUnknownRoute(routeId: string, short?: string): boolean {
+  if (!routeId || isGarageRoute(routeId, short)) return false;
+  return !short?.trim();
+}
+
+/** Glyph on the map dot. Garage vehicles share G, unknown routes share CS, instead of the raw id. */
 export function markerText(routeId: string, short?: string): string {
   if (isGarageRoute(routeId, short)) return "G";
+  if (isUnknownRoute(routeId, short)) return "CS";
   return short ?? routeId ?? "?";
 }
 

@@ -4,7 +4,7 @@ import type { RouteInfo } from "../../shared/types";
 import { useData } from "../data";
 import { Icon } from "../icons";
 import { useT, type Key } from "../i18n";
-import { onColor, hexToCss, isGarageRoute, routeKind, type RouteKind } from "../lib/format";
+import { onColor, hexToCss, isGarageRoute, isUnknownRoute, routeKind, type RouteKind } from "../lib/format";
 import { haptic } from "../native/haptics";
 import { paths } from "../routes";
 import { useStore } from "../store";
@@ -166,12 +166,16 @@ export function LinesScreen({ embedded }: { embedded?: boolean }) {
   const { index, snapshot } = useData();
   const showIdleLines = useStore((s) => s.showIdleLines);
   const showGarage = useStore((s) => s.showGarage);
+  const showUnknown = useStore((s) => s.showUnknown);
   const selected = useStore((s) => s.selected);
   const counts = new Map<string, number>();
   let onMap = 0;
   for (const v of snapshot?.vehicles ?? []) {
     counts.set(v.r, (counts.get(v.r) ?? 0) + 1);
-    if (showGarage || !isGarageRoute(v.r, index?.routesById.get(v.r)?.short)) onMap++;
+    const short = index?.routesById.get(v.r)?.short;
+    if (isGarageRoute(v.r, short) && !showGarage) continue;
+    if (isUnknownRoute(v.r, short) && !showUnknown) continue;
+    onMap++;
   }
 
   const groups = KIND_ORDER.map((k) => ({

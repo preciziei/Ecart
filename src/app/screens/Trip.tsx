@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
 import { haversine } from "../../shared/geo";
 import { etaSeconds, stopIndexFrom, suggestBoarding, tripProgress, type TripPhase } from "../../shared/trip";
 import type { RouteInfo } from "../../shared/types";
@@ -299,7 +298,6 @@ function StopPicker({
 /** Search-style bar for boarding and destination while a vehicle is open. */
 export function TripBar() {
   const t = useT();
-  const navigate = useNavigate();
   const desktop = useMediaQuery("(min-width: 840px)");
   const focus = useFocus();
   const { snapshot, index, bundle } = useData();
@@ -375,10 +373,6 @@ export function TripBar() {
     setPicker("from");
   };
 
-  const exit = (
-    <IconButton icon="close" label={t("close")} onClick={() => navigate("/")} />
-  );
-
   let body: ReactNode;
   if (!v || !index) {
     body = (
@@ -387,7 +381,6 @@ export function TripBar() {
         <p className="min-w-0 flex-1 truncate px-2 text-sm text-on-surface-variant">
           {snapshot ? t("vehicleNotFound") : t("loadingData")}
         </p>
-        {exit}
       </div>
     );
   } else if (!pattern) {
@@ -395,7 +388,6 @@ export function TripBar() {
       <div className="flex items-center gap-1 py-1 pr-1 pl-1">
         <LineButton route={route ? { ...route, short: "?" } : undefined} />
         <p className="min-w-0 flex-1 px-2 text-sm leading-snug text-on-surface-variant">{t("routeUnknown")}</p>
-        {exit}
       </div>
     );
   } else if (toIdx >= 0 && progress && progress.phase !== "passed") {
@@ -424,7 +416,6 @@ export function TripBar() {
           <div className="px-2 pt-1 text-right">
             <BigEta sec={progress.secsToDest} />
           </div>
-          {exit}
         </div>
         {route && (
           <JourneyArt color={route.color} veh={layout.veh} board={layout.board} dest={layout.dest} stops={layout.stops} />
@@ -457,7 +448,6 @@ export function TripBar() {
         <div className="flex items-center gap-1">
           <LineButton route={route} />
           <p className="min-w-0 flex-1 px-2 text-sm text-on-surface">{t("passedStop", { x: fromName })}</p>
-          {exit}
         </div>
         <div className="px-2 pt-1">
           <Button variant="filled" icon="search" onClick={openFrom}>
@@ -479,7 +469,6 @@ export function TripBar() {
               {away} · {t("fromStop", { x: fromName })}
             </p>
           </button>
-          {exit}
         </div>
         <div className="flex flex-wrap items-center gap-1 px-1 pt-1">
           {moreAhead && (
@@ -506,7 +495,6 @@ export function TripBar() {
             <Icon name="search" />
             <span className="truncate text-base font-bold">{t("pickStart")}</span>
           </button>
-          {exit}
         </div>
         {suggestion && suggestedName && (
           <div className="px-2 pt-1 pb-1">

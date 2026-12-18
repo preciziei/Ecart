@@ -113,6 +113,8 @@ export function SettingsScreen() {
   const setDevOptions = useStore((s) => s.setDevOptions);
   const showGarage = useStore((s) => s.showGarage);
   const setShowGarage = useStore((s) => s.setShowGarage);
+  const showUnknown = useStore((s) => s.showUnknown);
+  const setShowUnknown = useStore((s) => s.setShowUnknown);
   const showIdleLines = useStore((s) => s.showIdleLines);
   const setShowIdleLines = useStore((s) => s.setShowIdleLines);
   const dynamicMapColor = useStore((s) => s.dynamicMapColor);
@@ -208,6 +210,7 @@ export function SettingsScreen() {
       <Switch checked={dynamicLineColor} onChange={setDynamicLineColor} label={t("dynamicLineColor")} />
       <Switch checked={dynamicMapColor} onChange={setDynamicMapColor} label={t("dynamicMapColor")} />
       <Switch checked={showGarage} onChange={setShowGarage} label={t("showGarage")} />
+      <Switch checked={showUnknown} onChange={setShowUnknown} label={t("showUnknown")} />
       <Switch checked={showIdleLines} onChange={setShowIdleLines} label={t("showIdleLines")} />
 
       {available && !isNative && (

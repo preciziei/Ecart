@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import type { LiveVehicle, PatternInfo, StaticBundle } from "../shared/types";
 import { patternShape, type TransitIndex } from "./data";
-import { hexToCss, isGarageRoute, markerText, onColor } from "./lib/format";
+import { hexToCss, isGarageRoute, isUnknownRoute, markerText, onColor } from "./lib/format";
 
 export const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -130,45 +130,74 @@ export interface VehicleProps {
   n: string;
   color: string;
   tc: string;
-  arrow: string;
+  badge: string;
   hdg: number;
   op: number;
   sel: number;
+  /** Lower values are placed first, so they keep the numbered badge in a collision. */
+  rank: number;
+}
+
+/**
+ * Sort key for the badge symbol. The open vehicle is 0 so it is placed first and always
+ * keeps its number. Everyone else gets a stable positive hash so the same neighbor wins
+ * instead of the pair flickering as they move.
+ */
+export function markerRank(id: string, selected: boolean): number {
+  if (selected) return 0;
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) >>> 0;
+  return 1 + (h % 10000);
 }
 
 export function vehicleProps(v: LiveVehicle, index: TransitIndex, now: number, selectedId?: string): VehicleProps {
   const route = index.routesById.get(v.r);
   const garage = isGarageRoute(v.r, route?.short);
-  const color = hexToCss(garage ? "5f6368" : (route?.color ?? "5f6368"));
+  const unknown = isUnknownRoute(v.r, route?.short);
+  const color = hexToCss(garage || unknown ? "5f6368" : (route?.color ?? "5f6368"));
+  const selected = v.id === selectedId;
   return {
     id: v.id,
     n: markerText(v.r, route?.short),
     color,
     tc: onColor(color),
-    arrow: `arrow-${color.slice(1)}`,
+    badge: `badge-${color.slice(1)}`,
     hdg: v.hdg,
     op: now - v.ts > FADE_AFTER_MS ? 0.45 : 1,
-    sel: v.id === selectedId ? 1 : 0,
+    sel: selected ? 1 : 0,
+    rank: markerRank(v.id, selected),
   };
 }
 
-/** Draws an arrow pointing up, in the vehicle color, to be rotated around the badge. */
-export function drawArrow(color: string): ImageData {
-  const size = 96;
+/**
+ * Circle with a heading chevron in the top margin, in the vehicle color.
+ * The symbol rotates this image; the line number is drawn on top and stays upright.
+ * The canvas is tight so the collision box stays close to the disc.
+ */
+export function drawBadge(color: string): ImageData {
+  const size = 72;
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const ctx = c.getContext("2d")!;
+  const cx = size / 2;
   ctx.beginPath();
-  ctx.moveTo(48, 4);
-  ctx.lineTo(61, 24);
-  ctx.lineTo(48, 19);
-  ctx.lineTo(35, 24);
+  ctx.arc(cx, cx, 28, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx, 3);
+  ctx.lineTo(cx + 12, 16);
+  ctx.lineTo(cx, 12);
+  ctx.lineTo(cx - 12, 16);
   ctx.closePath();
   ctx.fillStyle = color;
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = "#ffffff";
   ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff";
   ctx.stroke();
   return ctx.getImageData(0, 0, size, size);
 }

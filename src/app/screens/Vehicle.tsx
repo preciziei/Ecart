@@ -67,11 +67,10 @@ export function VehicleScreen() {
           variant="filled"
           size="lg"
           icon="nearMe"
-          aria-pressed={following}
           className="w-full"
-          onClick={() => startFollow(v.id)}
+          onClick={() => (following ? navigate("/") : startFollow(v.id))}
         >
-          {following ? t("following") : t("follow")}
+          {following ? t("unfollow") : t("follow")}
         </Button>
       </div>
       <div className="flex gap-3 px-4 pb-3">

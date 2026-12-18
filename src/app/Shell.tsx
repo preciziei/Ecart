@@ -20,7 +20,7 @@ import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
 import { Button, Fab, LineBadge, Snackbar, cx } from "./ui";
-import { fmtAge, hexToCss } from "./lib/format";
+import { fmtAge, hexToCss, onColor } from "./lib/format";
 
 const NAV: { to: string; icon: IconName; label: "map" | "lines" | "nearby" | "saved"; match: (p: string) => boolean }[] = [
   { to: "/", icon: "map", label: "map", match: (p) => p === "/" || p.startsWith("/vehicle") || p.startsWith("/search") },
@@ -113,33 +113,81 @@ function Content() {
 function NavBar() {
   const t = useT();
   const { pathname } = useLocation();
+  const focus = useFocus();
+  const { snapshot, index } = useData();
+  const menuHidden = useStore((s) => s.menuHidden);
+  const setMenuHidden = useStore((s) => s.setMenuHidden);
+  const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
+  const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
+  const showBadge = !!(route && menuHidden);
+  // Keep the last line so the circle can shrink away with its number and color intact.
+  const badgeRef = useRef(route);
+  if (route) badgeRef.current = route;
+  const badgeRoute = route ?? badgeRef.current;
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!showBadge) {
+      setOpen(false);
+      return;
+    }
+    const id = requestAnimationFrame(() => setOpen(true));
+    return () => cancelAnimationFrame(id);
+  }, [showBadge]);
+  const item = (n: (typeof NAV)[number]) => {
+    const active = n.match(pathname);
+    return (
+      <NavLink
+        key={n.to}
+        to={n.to}
+        aria-current={active ? "page" : undefined}
+        className="flex min-w-0 flex-1 flex-col items-center gap-1 text-xs font-medium text-on-surface-variant"
+      >
+        <span
+          className={cx(
+            "state grid h-8 w-16 place-items-center rounded-full",
+            active && "bg-secondary-container text-on-secondary-container",
+          )}
+        >
+          <Icon name={n.icon} />
+        </span>
+        <span className={cx("max-w-full truncate", active && "text-on-surface")}>{t(n.label)}</span>
+      </NavLink>
+    );
+  };
   return (
     <nav
       aria-label={t("menu")}
-      className="fixed inset-x-0 bottom-0 z-30 flex items-start justify-around bg-surface-container pt-3 shadow-elev2"
+      className="fixed inset-x-0 bottom-0 z-30 bg-surface-container shadow-elev2"
       style={{ height: `calc(${NAV_H}px + var(--safe-bottom))`, paddingBottom: "var(--safe-bottom)" }}
     >
-      {NAV.map((n) => {
-        const active = n.match(pathname);
-        return (
-          <NavLink
-            key={n.to}
-            to={n.to}
-            aria-current={active ? "page" : undefined}
-            className="flex w-20 flex-col items-center gap-1 text-xs font-medium text-on-surface-variant"
-          >
-            <span
-              className={cx(
-                "state grid h-8 w-16 place-items-center rounded-full",
-                active && "bg-secondary-container text-on-secondary-container",
-              )}
+      <div className="flex items-center pt-3">
+        {NAV.slice(0, 2).map(item)}
+        <div
+          className={cx("flex min-w-0 shrink-0 items-center overflow-hidden", !open && "pointer-events-none")}
+          style={{ width: open ? 44 : 0, transition: "width 280ms cubic-bezier(0.2, 0, 0, 1)" }}
+        >
+          {badgeRoute && (
+            <button
+              type="button"
+              aria-label={t("showDetails")}
+              aria-hidden={!open}
+              tabIndex={open ? 0 : -1}
+              onClick={() => setMenuHidden(false)}
+              className="state grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold leading-none tabular-nums"
+              style={{
+                background: hexToCss(badgeRoute.color),
+                color: onColor(badgeRoute.color),
+                opacity: open ? 1 : 0,
+                transform: open ? "none" : "scale(0.6)",
+                transition: "transform 280ms cubic-bezier(0.2, 0, 0, 1), opacity 280ms cubic-bezier(0.2, 0, 0, 1)",
+              }}
             >
-              <Icon name={n.icon} />
-            </span>
-            <span className={cx(active && "text-on-surface")}>{t(n.label)}</span>
-          </NavLink>
-        );
-      })}
+              {badgeRoute.short}
+            </button>
+          )}
+        </div>
+        {NAV.slice(2).map(item)}
+      </div>
     </nav>
   );
 }

@@ -45,6 +45,8 @@ interface State {
   devOptions: boolean;
   /** Draw vehicles parked on the garage routes (65 trams, 59 buses). Off by default. */
   showGarage: boolean;
+  /** Draw vehicles whose route id is missing from the timetable (Tranzy uses 75). Off by default. */
+  showUnknown: boolean;
   /** List lines that currently have no vehicles. Off by default. */
   showIdleLines: boolean;
   /** Recolor the app and map from the open vehicle's line. On by default. */
@@ -71,6 +73,7 @@ interface State {
   setAutoInstall: (b: boolean) => void;
   setDevOptions: (b: boolean) => void;
   setShowGarage: (b: boolean) => void;
+  setShowUnknown: (b: boolean) => void;
   setShowIdleLines: (b: boolean) => void;
   setDynamicMapColor: (b: boolean) => void;
   setDynamicLineColor: (b: boolean) => void;
@@ -125,6 +128,7 @@ export const useStore = create<State>()(
       autoInstall: true,
       devOptions: false,
       showGarage: false,
+      showUnknown: false,
       showIdleLines: false,
       dynamicMapColor: true,
       dynamicLineColor: true,
@@ -167,6 +171,7 @@ export const useStore = create<State>()(
       setAutoInstall: (autoInstall) => set({ autoInstall }),
       setDevOptions: (devOptions) => set({ devOptions }),
       setShowGarage: (showGarage) => set({ showGarage }),
+      setShowUnknown: (showUnknown) => set({ showUnknown }),
       setShowIdleLines: (showIdleLines) => set({ showIdleLines }),
       setDynamicMapColor: (dynamicMapColor) => set({ dynamicMapColor }),
       setDynamicLineColor: (dynamicLineColor) => set({ dynamicLineColor }),
@@ -215,6 +220,7 @@ export const useStore = create<State>()(
         autoInstall: s.autoInstall,
         devOptions: s.devOptions,
         showGarage: s.showGarage,
+        showUnknown: s.showUnknown,
         showIdleLines: s.showIdleLines,
         dynamicMapColor: s.dynamicMapColor,
         dynamicLineColor: s.dynamicLineColor,
