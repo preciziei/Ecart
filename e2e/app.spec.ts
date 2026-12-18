@@ -12,11 +12,24 @@ test("shows live vehicles and the main navigation", async ({ page }, info) => {
   await ready(page);
   await expect(page.getByRole("application", { name: "Map" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Lines" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "My location" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "My location", exact: true })).toBeVisible();
   if (!isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
   await page.getByRole("link", { name: "Lines" }).click();
   await expect(page.getByRole("heading", { name: "Lines" })).toBeVisible();
   await expect(page.getByText(/\d+ vehicles/)).toBeVisible();
+});
+
+test("nav has Lines, Vehicles, Stations and Saved; stations open from a list", async ({ page }, info) => {
+  await ready(page);
+  for (const name of ["Lines", "Vehicles", "Stations", "Saved"]) {
+    await expect(page.getByRole("link", { name })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Stations" }).click();
+  await expect(page).toHaveURL(/\/stations/);
+  await expect(page.getByRole("heading", { name: "Stations" })).toBeVisible();
+  await page.getByRole("link", { name: "Vehicles" }).click();
+  await expect(page.getByRole("heading", { name: "Vehicles" }).first()).toBeVisible();
+  void info;
 });
 
 test("selects several lines and keeps them after a reload", async ({ page }) => {
@@ -130,6 +143,6 @@ test("keeps working offline with the last known data", async ({ page, context })
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText(/You are offline/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "My location" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "My location", exact: true })).toBeVisible();
   await context.setOffline(false);
 });

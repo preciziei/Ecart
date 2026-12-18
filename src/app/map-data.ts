@@ -118,8 +118,29 @@ export function stopFeatures(index: TransitIndex, hotRoutes: Set<string>, patter
   for (const s of index.stopsById.values()) {
     features.push({
       type: "Feature",
-      properties: { id: s.id, name: s.name, hot: hot.has(s.id) ? 1 : 0 },
+      properties: {
+        id: s.id,
+        name: s.name,
+        hot: hot.has(s.id) ? 1 : 0,
+        st: index.stationOfStop.get(s.id) ?? s.id,
+        // Members in this stop's station: stations with more than one stop are drawn as one dot until zoomed in.
+        cn: index.stationsById.get(index.stationOfStop.get(s.id) ?? "")?.stops.length ?? 1,
+      },
       geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+/** One point per station with more than one stop, drawn as a count bubble at city zoom. */
+export function stationFeatures(index: TransitIndex): FeatureCollection {
+  const features: Feature<Point>[] = [];
+  for (const st of index.stations) {
+    if (st.stops.length < 2) continue;
+    features.push({
+      type: "Feature",
+      properties: { id: st.id, name: st.name, n: st.stops.length },
+      geometry: { type: "Point", coordinates: [st.lon, st.lat] },
     });
   }
   return { type: "FeatureCollection", features };

@@ -37,6 +37,9 @@ function index(stops: StopInfo[], patterns: PatternInfo[], routes: RouteInfo[]):
     patternsByRoute,
     stopRoutes: new Map(),
     stopDest: new Map(),
+    stations: [],
+    stationsById: new Map(),
+    stationOfStop: new Map(),
   };
 }
 

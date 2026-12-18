@@ -12,6 +12,7 @@ import {
   drawnRoutes,
   routeFeatures,
   routeFramePoints,
+  stationFeatures,
   stopFeatures,
   vehicleFramePoints,
   vehicleProps,
@@ -33,6 +34,8 @@ const TWEEN_MS = 3000;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FRAME_MS = 800;
 const PAD_SETTLE_MS = 200;
+/** A drag in this window is the Follow tap (or the camera jump it starts), not a decision to look elsewhere. */
+const FOLLOW_DRAG_GRACE_MS = 600;
 
 /** Fit points into the padded viewport. One point just centers. Right margin clears the locate button. */
 function framePoints(map: MlMap, points: [number, number][], maxZoom: number) {
@@ -89,7 +92,7 @@ function applyBadgeZoom(map: MlMap, early: boolean) {
 function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: string) {
   const casing = dark ? "#0b0f14" : "#ffffff";
   const empty = { type: "geojson" as const, data: EMPTY };
-  for (const id of ["routes", "stops", "veh", "me"]) if (!map.getSource(id)) map.addSource(id, empty);
+  for (const id of ["routes", "stops", "stations", "veh", "me"]) if (!map.getSource(id)) map.addSource(id, empty);
 
   const add = (layer: maplibregl.LayerSpecification) => {
     if (!map.getLayer(layer.id)) map.addLayer(layer);
@@ -119,15 +122,69 @@ function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: strin
     paint: { "line-color": ["get", "color"], "line-width": zoomR(3, 6) },
   });
   add({
+    id: "stn-bubble",
+    type: "circle",
+    source: "stations",
+    minzoom: 12,
+    maxzoom: 16,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 8, 16, 13],
+      "circle-color": primary,
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 2,
+    },
+  });
+  add({
+    id: "stn-count",
+    type: "symbol",
+    source: "stations",
+    minzoom: 12,
+    maxzoom: 16,
+    layout: {
+      "text-field": ["to-string", ["get", "n"]],
+      "text-font": ["Noto Sans Bold"],
+      "text-size": 11,
+      "text-allow-overlap": true,
+      "text-ignore-placement": true,
+    },
+    paint: { "text-color": "#ffffff" },
+  });
+  add({
     id: "stops-all",
     type: "circle",
     source: "stops",
     minzoom: 15,
+    filter: ["==", ["get", "cn"], 1],
     paint: {
       "circle-radius": zoomR(3, 5.5),
       "circle-color": dark ? "#2b3138" : "#ffffff",
       "circle-stroke-color": dark ? "#9aa4ae" : "#5f6368",
       "circle-stroke-width": 1.5,
+    },
+  });
+  add({
+    id: "stops-multi",
+    type: "circle",
+    source: "stops",
+    minzoom: 16,
+    filter: [">", ["get", "cn"], 1],
+    paint: {
+      "circle-radius": zoomR(3, 5.5),
+      "circle-color": dark ? "#2b3138" : "#ffffff",
+      "circle-stroke-color": dark ? "#9aa4ae" : "#5f6368",
+      "circle-stroke-width": 1.5,
+    },
+  });
+  add({
+    id: "stops-open",
+    type: "circle",
+    source: "stops",
+    filter: ["==", ["get", "st"], ""],
+    paint: {
+      "circle-radius": 8,
+      "circle-color": dark ? "#2b3138" : "#ffffff",
+      "circle-stroke-color": primary,
+      "circle-stroke-width": 3,
     },
   });
   add({
@@ -263,6 +320,8 @@ function applyMapTheme(map: MlMap, dark: boolean, seed: string) {
   set("water", "fill-opacity", dark ? 0.35 : 0.55);
   set("background", "background-color", scheme.surfaceContainerLow);
   set("stops-hot", "circle-stroke-color", scheme.primary);
+  set("stops-open", "circle-stroke-color", scheme.primary);
+  set("stn-bubble", "circle-color", scheme.primary);
   set("stop-sel", "circle-color", scheme.primary);
   set("stop-sel", "circle-stroke-color", scheme.primary);
   set("stop-trip-from", "circle-color", scheme.primary);
@@ -290,6 +349,7 @@ export function MapView() {
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
   const trip = useStore((s) => s.trip);
+  const openStation = useStore((s) => s.openStation);
   const me = useStore((s) => s.me);
   const sheetPad = useStore((s) => s.sheetPad);
   const topPad = useStore((s) => s.topPad);
@@ -300,11 +360,15 @@ export function MapView() {
   const anim = useRef(new Map<string, Anim>());
   const raf = useRef(0);
   const followRef = useRef<string | null>(null);
+  const followSince = useRef(0);
   const initialDark = useRef(dark);
   const currentStyleDark = useRef(dark);
   const framedTarget = useRef<string | null>(null);
   const framedKey = useRef<string | null>(null);
-  followRef.current = follow;
+  if (follow !== followRef.current) {
+    followRef.current = follow;
+    if (follow) followSince.current = performance.now();
+  }
 
   const vehicle = useMemo(
     () => (focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined),
@@ -347,16 +411,27 @@ export function MapView() {
       ];
       const veh = map.queryRenderedFeatures(box, { layers: ["veh-badge", "veh-dot"] })[0];
       if (veh) return void navigate(paths.vehicle(String(veh.properties.id)));
-      const stop = map.queryRenderedFeatures(box, { layers: ["stops-hot", "stops-all"] })[0];
-      if (stop) navigate(paths.stop(String(stop.properties.id)));
+      const stop = map.queryRenderedFeatures(box, { layers: ["stops-open", "stops-hot", "stops-all", "stops-multi"] })[0];
+      if (stop) return void navigate(paths.stop(String(stop.properties.id)));
+      const bubble = map.queryRenderedFeatures(box, { layers: ["stn-bubble"] })[0];
+      if (bubble) {
+        useStore.getState().setOpenStation(String(bubble.properties.id));
+        const [lon, lat] = (bubble.geometry as GeoJSON.Point).coordinates;
+        map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 16.5), essential: true });
+      }
     });
     map.on("mousemove", (e) => {
-      const hit = map.queryRenderedFeatures(e.point, { layers: ["veh-badge", "veh-dot", "stops-hot", "stops-all"] }).length > 0;
+      const hit =
+        map.queryRenderedFeatures(e.point, {
+          layers: ["veh-badge", "veh-dot", "stops-open", "stops-hot", "stops-all", "stops-multi", "stn-bubble"],
+        }).length > 0;
       map.getCanvas().style.cursor = hit ? "pointer" : "";
     });
-    // A manual drag means the user wants to look elsewhere.
+    // A manual drag means the user wants to look elsewhere. The drag that arrives with the Follow tap does not.
     map.on("dragstart", () => {
-      if (followRef.current) setFollow(null);
+      if (!followRef.current) return;
+      if (performance.now() - followSince.current < FOLLOW_DRAG_GRACE_MS) return;
+      setFollow(null);
     });
 
     const ro = new ResizeObserver(() => map.resize());
@@ -397,7 +472,14 @@ export function MapView() {
     if (!map || !bundle || !index || styleVersion === 0) return;
     setData(map, "routes", routeFeatures(bundle, index, drawn, vehiclePattern));
     setData(map, "stops", stopFeatures(index, drawn, vehiclePattern));
+    setData(map, "stations", stationFeatures(index));
   }, [bundle, index, drawn, vehiclePattern, styleVersion]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleVersion === 0 || !map.getLayer("stops-open")) return;
+    map.setFilter("stops-open", ["==", ["get", "st"], openStation ?? ""]);
+  }, [openStation, styleVersion]);
 
   useEffect(() => {
     const map = mapRef.current;

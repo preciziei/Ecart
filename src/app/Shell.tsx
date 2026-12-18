@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useData, useMediaQuery, useNow, useOnline } from "./data";
 import { Icon, type IconName } from "./icons";
@@ -11,7 +11,8 @@ import { HomePanel, SearchPill, SelectedChips } from "./screens/Home";
 import { TripBar } from "./screens/Trip";
 import { LineScreen } from "./screens/Line";
 import { LinesScreen } from "./screens/Lines";
-import { NearbyScreen } from "./screens/Nearby";
+import { StationsScreen } from "./screens/Stations";
+import { VehiclesScreen } from "./screens/Vehicles";
 import { SavedScreen } from "./screens/Saved";
 import { SearchScreen } from "./screens/Search";
 import { PhotosScreen } from "./screens/Photos";
@@ -20,14 +21,53 @@ import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
 import { Button, Fab, LineBadge, Snackbar, cx } from "./ui";
-import { fmtAge, hexToCss, onColor } from "./lib/format";
+import { fmtAge, hexToCss, isGarageRoute, isUnknownRoute, onColor } from "./lib/format";
 
-const NAV: { to: string; icon: IconName; label: "map" | "lines" | "nearby" | "saved"; match: (p: string) => boolean }[] = [
-  { to: "/", icon: "map", label: "map", match: (p) => p === "/" || p.startsWith("/vehicle") || p.startsWith("/search") },
-  { to: "/lines", icon: "bus", label: "lines", match: (p) => p.startsWith("/lines") || p.startsWith("/line/") },
-  { to: "/nearby", icon: "nearMe", label: "nearby", match: (p) => p.startsWith("/nearby") },
+type NavLabel = "vehicles" | "lines" | "stations" | "saved";
+const NAV: { to: string; icon: IconName; label: NavLabel; count?: "lines" | "vehicles"; match: (p: string) => boolean }[] = [
+  { to: "/lines", icon: "route", label: "lines", count: "lines", match: (p) => p.startsWith("/lines") || p.startsWith("/line/") },
+  {
+    to: "/",
+    icon: "bus",
+    label: "vehicles",
+    count: "vehicles",
+    match: (p) => p === "/" || p.startsWith("/vehicle") || p.startsWith("/search"),
+  },
+  { to: "/stations", icon: "stop", label: "stations", match: (p) => p.startsWith("/stations") },
   { to: "/saved", icon: "bookmark", label: "saved", match: (p) => p.startsWith("/saved") || p.startsWith("/stop/") },
 ];
+
+/** Lines in service and vehicles drawn on the map, for the nav badges. */
+function useNavCounts(): Record<"lines" | "vehicles", number | null> {
+  const { snapshot, index } = useData();
+  const showGarage = useStore((s) => s.showGarage);
+  const showUnknown = useStore((s) => s.showUnknown);
+  return useMemo(() => {
+    if (!snapshot || !index) return { lines: null, vehicles: null };
+    const lines = new Set<string>();
+    let vehicles = 0;
+    for (const v of snapshot.vehicles) {
+      const short = index.routesById.get(v.r)?.short;
+      if (isGarageRoute(v.r, short) && !showGarage) continue;
+      if (isUnknownRoute(v.r, short) && !showUnknown) continue;
+      vehicles++;
+      lines.add(v.r);
+    }
+    return { lines: lines.size, vehicles };
+  }, [snapshot, index, showGarage, showUnknown]);
+}
+
+function CountBadge({ n }: { n: number | null | undefined }) {
+  if (n == null) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold leading-none tabular-nums text-on-primary"
+    >
+      {n}
+    </span>
+  );
+}
 
 const NAV_H = 80;
 
@@ -91,14 +131,16 @@ function useVisualViewport() {
 }
 
 function Content() {
+  const desktop = useMediaQuery("(min-width: 840px)");
   return (
     <Routes>
-      <Route path="/" element={<HomePanel />} />
+      <Route path="/" element={desktop ? <HomePanel /> : <VehiclesScreen />} />
       <Route path="/lines" element={<LinesScreen />} />
       <Route path="/line/:id" element={<LineScreen />} />
       <Route path="/stop/:id" element={<StopScreen />} />
       <Route path="/vehicle/:id" element={<VehicleScreen />} />
-      <Route path="/nearby" element={<NearbyScreen />} />
+      <Route path="/stations" element={<StationsScreen />} />
+      <Route path="/nearby" element={<Navigate to="/stations" replace />} />
       <Route path="/saved" element={<SavedScreen />} />
       <Route path="/search" element={<SearchScreen />} />
       <Route path="/settings" element={<SettingsScreen />} />
@@ -119,7 +161,10 @@ function NavBar() {
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
   const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
-  const showBadge = !!(route && menuHidden);
+  const openStation = useStore((s) => s.openStation);
+  const counts = useNavCounts();
+  // The sheet is hidden for a followed vehicle or for an ungrouped station. The circle brings it back.
+  const showBadge = menuHidden && !!(route || openStation);
   // Keep the last line so the circle can shrink away with its number and color intact.
   const badgeRef = useRef(route);
   if (route) badgeRef.current = route;
@@ -144,11 +189,12 @@ function NavBar() {
       >
         <span
           className={cx(
-            "state grid h-8 w-16 place-items-center rounded-full",
+            "state relative grid h-8 w-16 place-items-center rounded-full",
             active && "bg-secondary-container text-on-secondary-container",
           )}
         >
           <Icon name={n.icon} />
+          {n.count && <CountBadge n={counts[n.count]} />}
         </span>
         <span className={cx("max-w-full truncate", active && "text-on-surface")}>{t(n.label)}</span>
       </NavLink>
@@ -166,7 +212,7 @@ function NavBar() {
           className={cx("flex min-w-0 shrink-0 items-center overflow-hidden", !open && "pointer-events-none")}
           style={{ width: open ? 44 : 0, transition: "width 280ms cubic-bezier(0.2, 0, 0, 1)" }}
         >
-          {badgeRoute && (
+          {(badgeRoute || openStation) && (
             <button
               type="button"
               aria-label={t("showDetails")}
@@ -175,14 +221,14 @@ function NavBar() {
               onClick={() => setMenuHidden(false)}
               className="state grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold leading-none tabular-nums"
               style={{
-                background: hexToCss(badgeRoute.color),
-                color: onColor(badgeRoute.color),
+                background: badgeRoute && !openStation ? hexToCss(badgeRoute.color) : "var(--md-primary)",
+                color: badgeRoute && !openStation ? onColor(badgeRoute.color) : "var(--md-on-primary)",
                 opacity: open ? 1 : 0,
                 transform: open ? "none" : "scale(0.6)",
                 transition: "transform 280ms cubic-bezier(0.2, 0, 0, 1), opacity 280ms cubic-bezier(0.2, 0, 0, 1)",
               }}
             >
-              {badgeRoute.short}
+              {badgeRoute && !openStation ? badgeRoute.short : <Icon name="bus" />}
             </button>
           )}
         </div>
@@ -201,6 +247,7 @@ function NavRail() {
   const setMenuHidden = useStore((s) => s.setMenuHidden);
   const vehicle = focus.vehicleId ? snapshot?.vehicles.find((v) => v.id === focus.vehicleId) : undefined;
   const route = vehicle && index ? index.routesById.get(vehicle.r) : undefined;
+  const counts = useNavCounts();
   const items = [...NAV, { to: "/settings", icon: "settings" as IconName, label: "settings" as const, match: (p: string) => p.startsWith("/settings") }];
   return (
     <nav aria-label={t("menu")} className="z-30 flex w-20 shrink-0 flex-col items-center gap-3 bg-surface py-4">
@@ -229,11 +276,12 @@ function NavRail() {
           >
             <span
               className={cx(
-                "state grid h-8 w-14 place-items-center rounded-full",
+                "state relative grid h-8 w-14 place-items-center rounded-full",
                 active && "bg-secondary-container text-on-secondary-container",
               )}
             >
               <Icon name={n.icon} />
+              {"count" in n && n.count && <CountBadge n={counts[n.count]} />}
             </span>
             <span className={cx(active && "text-on-surface")}>{t(n.label)}</span>
           </NavLink>
@@ -522,6 +570,12 @@ export function Shell() {
     const next = route ? hexToCss(route.color) : null;
     if (useStore.getState().trackAccent !== next) setTrackAccent(next);
   }, [dynamicMapColor, dynamicLineColor, focus.vehicleId, focus.lineId, snapshot, index, setTrackAccent]);
+  // Changing tab closes an ungrouped station and brings the sheet back.
+  const setOpenStation = useStore((s) => s.setOpenStation);
+  useEffect(() => {
+    setOpenStation(null);
+    if (!pathname.startsWith("/vehicle/")) setMenuHidden(false);
+  }, [pathname, setOpenStation, setMenuHidden]);
   // A different vehicle (or none) starts with its menu open and no trip carried over.
   useEffect(() => {
     setMenuHidden(false);
@@ -534,7 +588,6 @@ export function Shell() {
     return true;
   });
 
-  const isHome = pathname === "/";
   const isSearch = pathname === "/search";
 
   return (
@@ -586,7 +639,7 @@ export function Shell() {
           </div>
         </SearchOverlay>
       )}
-      {!desktop && !isHome && !isSearch && !menuHidden && (
+      {!desktop && !isSearch && !menuHidden && (
         <BottomSheet resetKey={pathname} onDismiss={() => navigate("/")}>
           <div key={pathname} className="fade-in">
             <Content />

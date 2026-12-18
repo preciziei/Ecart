@@ -5,6 +5,7 @@ import { useT } from "../i18n";
 import { useStore } from "../store";
 import { FilterChip, IconButton, LineBadge } from "../ui";
 import { LinesScreen } from "./Lines";
+import { VehiclesScreen } from "./Vehicles";
 
 /** Tap target that opens the search screen, shaped like an M3 search bar. */
 export function SearchPill() {
@@ -61,6 +62,7 @@ export function HomePanel() {
       <SearchPill />
       <SelectedChips />
       <LinesScreen embedded />
+      <VehiclesScreen embedded />
     </div>
   );
 }

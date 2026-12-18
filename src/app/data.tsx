@@ -1,6 +1,7 @@
 import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { decodePolyline } from "../shared/geo";
+import { clusterStations, type Station } from "../shared/stations";
 import { computeStopDest } from "../shared/stopdest";
 import type { LiveSnapshot, PatternInfo, RouteInfo, StaticBundle, StopInfo } from "../shared/types";
 import { lineColor, norm } from "./lib/format";
@@ -49,6 +50,11 @@ export interface TransitIndex {
   stopRoutes: Map<string, Set<string>>;
   /** Direction hint per stop: majority headsign of the dominant flow, otherwise the shared place ahead. Missing when no flow dominates. */
   stopDest: Map<string, string>;
+  /** Stops grouped by name and proximity. */
+  stations: Station[];
+  stationsById: Map<string, Station>;
+  /** Station id for each stop id. */
+  stationOfStop: Map<string, string>;
 }
 
 function buildIndex(b: StaticBundle): TransitIndex {
@@ -65,7 +71,13 @@ function buildIndex(b: StaticBundle): TransitIndex {
     }
   }
   const routes = b.routes.map((r) => ({ ...r, color: lineColor(r) }));
+  const stations = clusterStations(b.stops, norm);
+  const stationOfStop = new Map<string, string>();
+  for (const st of stations) for (const sid of st.stops) stationOfStop.set(sid, st.id);
   return {
+    stations,
+    stationsById: new Map(stations.map((s) => [s.id, s])),
+    stationOfStop,
     routes,
     routesById: new Map(routes.map((r) => [r.id, r])),
     stopsById: new Map(b.stops.map((s) => [s.id, s])),

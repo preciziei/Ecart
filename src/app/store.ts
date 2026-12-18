@@ -88,6 +88,9 @@ interface State {
   menuHidden: boolean;
   /** Live theme override while a vehicle or line is open. Not persisted. */
   trackAccent: string | null;
+  /** Station whose stops are shown ungrouped on the map. Cleared when the tab changes. */
+  openStation: string | null;
+  setOpenStation: (id: string | null) => void;
   trip: Trip | null;
   me: Me | null;
   locating: boolean;
@@ -182,6 +185,8 @@ export const useStore = create<State>()(
       follow: null,
       menuHidden: false,
       trackAccent: null,
+      openStation: null,
+      setOpenStation: (openStation) => set({ openStation }),
       trip: null,
       me: null,
       locating: false,
