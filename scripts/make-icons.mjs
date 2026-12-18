@@ -12,7 +12,7 @@ await sharp(svg).resize(180, 180).png().toFile(out("apple-touch-icon.png"));
 
 // Maskable icons need the artwork inside the central 80% safe zone.
 const inner = await sharp(svg).resize(400, 400).png().toBuffer();
-await sharp({ create: { width: 512, height: 512, channels: 4, background: "#1565c0" } })
+await sharp({ create: { width: 512, height: 512, channels: 4, background: "#02A64F" } })
   .composite([{ input: inner, gravity: "center" }])
   .png()
   .toFile(out("icon-maskable-512.png"));
@@ -31,7 +31,7 @@ if (existsSync(res)) {
     Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><g transform="translate(256 256) scale(0.58) translate(-256 -256)">${body}</g></svg>`,
     );
-  const mono = glyph.replace(/#ffffff|#ffd54f/g, "#000000");
+  const mono = glyph.replace(/#[0-9a-fA-F]{6}/g, "#000000");
   const fg = layer(glyph);
   const monoLayer = layer(mono);
   const adaptive = { mdpi: 108, hdpi: 162, xhdpi: 216, xxhdpi: 324, xxxhdpi: 432 };
@@ -58,7 +58,7 @@ if (existsSync(res)) {
   await writeFile(`${res}mipmap-anydpi-v26/ic_launcher_round.xml`, adaptiveXml);
   await writeFile(
     `${res}values/ic_launcher_background.xml`,
-    `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#1565C0</color>\n</resources>\n`,
+    `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#02A64F</color>\n</resources>\n`,
   );
 
   // Splash: plain surface color with the logo centered. Keeps every density/orientation the project ships.
