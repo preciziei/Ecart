@@ -36,6 +36,8 @@ interface State {
   autoInstall: boolean;
   /** Show the vehicle-photo coverage list in settings. */
   devOptions: boolean;
+  /** Draw vehicles parked on the garage routes (65 trams, 59 buses). Off by default. */
+  showGarage: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -54,6 +56,7 @@ interface State {
   setDynamicColor: (b: boolean) => void;
   setAutoInstall: (b: boolean) => void;
   setDevOptions: (b: boolean) => void;
+  setShowGarage: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -91,6 +94,7 @@ export const useStore = create<State>()(
       dynamicColor: isNative,
       autoInstall: true,
       devOptions: false,
+      showGarage: false,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -128,6 +132,7 @@ export const useStore = create<State>()(
       setDynamicColor: (dynamicColor) => set({ dynamicColor }),
       setAutoInstall: (autoInstall) => set({ autoInstall }),
       setDevOptions: (devOptions) => set({ devOptions }),
+      setShowGarage: (showGarage) => set({ showGarage }),
 
       dark: false,
       systemAccent: null,
@@ -160,6 +165,7 @@ export const useStore = create<State>()(
         dynamicColor: s.dynamicColor,
         autoInstall: s.autoInstall,
         devOptions: s.devOptions,
+        showGarage: s.showGarage,
       }),
       onRehydrateStorage: () => () => useStore.setState({ hydrated: true }),
     },

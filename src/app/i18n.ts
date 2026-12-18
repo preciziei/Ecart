@@ -120,6 +120,7 @@ const en = {
   photoImage: "Image",
   photoCredit: "Credit link",
   photosFilter: "Filter by number",
+  showGarage: "Show vehicles in the garage",
 } as const;
 
 export type Key = keyof typeof en;
@@ -243,6 +244,7 @@ const ro: Record<Key, string> = {
   photoImage: "Imagine",
   photoCredit: "Doar credit",
   photosFilter: "Filtrează după număr",
+  showGarage: "Arată vehiculele din garaj",
 };
 
 const dict: Record<Lang, Record<Key, string>> = { en, ro };

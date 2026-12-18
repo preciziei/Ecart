@@ -23,6 +23,24 @@ export function onColor(hex: string): string {
 
 export type RouteKind = "tram" | "bus" | "trolleybus";
 
+/**
+ * Tranzy parks trams on route 65 and buses on route 59. Those ids are not service lines,
+ * and they are also absent from the timetable, so the map would otherwise print the raw id.
+ */
+const GARAGE_ROUTES = new Set(["59", "65"]);
+
+export function isGarageRoute(routeId: string, short?: string): boolean {
+  if (GARAGE_ROUTES.has(routeId)) return true;
+  const name = short?.trim();
+  return !!name && GARAGE_ROUTES.has(name);
+}
+
+/** Glyph on the map dot. Garage vehicles share one letter instead of 59 or 65. */
+export function markerText(routeId: string, short?: string): string {
+  if (isGarageRoute(routeId, short)) return "G";
+  return short ?? routeId ?? "?";
+}
+
 export function routeKind(r: Pick<RouteInfo, "type">): RouteKind {
   if (r.type === 0) return "tram";
   if (r.type === 11) return "trolleybus";

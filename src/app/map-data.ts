@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import type { LiveVehicle, StaticBundle } from "../shared/types";
 import { patternShape, type TransitIndex } from "./data";
-import { hexToCss, onColor } from "./lib/format";
+import { hexToCss, isGarageRoute, markerText, onColor } from "./lib/format";
 
 export const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -90,10 +90,11 @@ export interface VehicleProps {
 
 export function vehicleProps(v: LiveVehicle, index: TransitIndex, now: number, selectedId?: string): VehicleProps {
   const route = index.routesById.get(v.r);
-  const color = hexToCss(route?.color ?? "5f6368");
+  const garage = isGarageRoute(v.r, route?.short);
+  const color = hexToCss(garage ? "5f6368" : (route?.color ?? "5f6368"));
   return {
     id: v.id,
-    n: route?.short ?? v.r ?? "?",
+    n: markerText(v.r, route?.short),
     color,
     tc: onColor(color),
     arrow: `arrow-${color.slice(1)}`,

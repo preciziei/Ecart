@@ -111,6 +111,8 @@ export function SettingsScreen() {
   const useSystem = isNative && !!systemAccent && dynamicColor;
   const devOptions = useStore((s) => s.devOptions);
   const setDevOptions = useStore((s) => s.setDevOptions);
+  const showGarage = useStore((s) => s.showGarage);
+  const setShowGarage = useStore((s) => s.setShowGarage);
   const navigate = useNavigate();
   const { available, install } = useInstallPrompt();
 
@@ -182,6 +184,9 @@ export function SettingsScreen() {
           />
         </label>
       </div>
+
+      <SectionTitle>{t("map")}</SectionTitle>
+      <Switch checked={showGarage} onChange={setShowGarage} label={t("showGarage")} />
 
       <SectionTitle>{t("language")}</SectionTitle>
       <div className="px-4">

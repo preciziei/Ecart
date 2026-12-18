@@ -5,13 +5,25 @@ import { hexToCss, onColor } from "./lib/format";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
-/** Line number in its route color. */
-export function LineBadge({ route, size = "md" }: { route: Pick<RouteInfo, "short" | "color">; size?: "sm" | "md" | "lg" }) {
+/** Line number in its route color. `dim` is a line with nothing running: outline instead of the line color. */
+export function LineBadge({
+  route,
+  size = "md",
+  dim = false,
+}: {
+  route: Pick<RouteInfo, "short" | "color">;
+  size?: "sm" | "md" | "lg";
+  dim?: boolean;
+}) {
   const sizes = { sm: "h-5 min-w-7 px-1.5 text-[11px]", md: "h-7 min-w-9 px-2 text-sm", lg: "h-9 min-w-12 px-3 text-lg" };
   return (
     <span
       className={cx("inline-flex shrink-0 items-center justify-center rounded-lg font-bold leading-none tabular-nums", sizes[size])}
-      style={{ background: hexToCss(route.color), color: onColor(route.color) }}
+      style={
+        dim
+          ? { background: "var(--md-outline)", color: "var(--md-surface)" }
+          : { background: hexToCss(route.color), color: onColor(route.color) }
+      }
     >
       {route.short}
     </span>

@@ -16,6 +16,7 @@ import {
   visibleRouteSet,
   type VehicleProps,
 } from "./map-data";
+import { isGarageRoute } from "./lib/format";
 import { paths, useFocus } from "./routes";
 import { useStore } from "./store";
 import { buildScheme, type Role } from "./theme";
@@ -214,6 +215,7 @@ export function MapView() {
   const dynamicColor = useStore((s) => s.dynamicColor);
   const systemAccent = useStore((s) => s.systemAccent);
   const accent = dynamicColor && systemAccent ? systemAccent : seed;
+  const showGarage = useStore((s) => s.showGarage);
   const follow = useStore((s) => s.follow);
   const setFollow = useStore((s) => s.setFollow);
   const me = useStore((s) => s.me);
@@ -381,6 +383,9 @@ export function MapView() {
     const next = new Map<string, Anim>();
     for (const v of snapshot?.vehicles ?? []) {
       if (visible && !visible.has(v.r) && v.id !== focus.vehicleId) continue;
+      const garage = isGarageRoute(v.r, index.routesById.get(v.r)?.short);
+      // Garage assignments stay off the map unless the setting is on. The open vehicle still draws.
+      if (garage && !showGarage && v.id !== focus.vehicleId) continue;
       const props = vehicleProps(v, index, wall, focus.vehicleId);
       ensureArrow(map, props);
       const to: [number, number] = [v.lon, v.lat];
@@ -398,7 +403,7 @@ export function MapView() {
     if (renderFrame(now)) startLoop();
     // renderFrame/startLoop only touch refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snapshot, index, selected, focus.vehicleId, focus.lineId, vehicle, styleVersion]);
+  }, [snapshot, index, selected, focus.vehicleId, focus.lineId, vehicle, showGarage, styleVersion]);
 
   /* ---- user location ---- */
   useEffect(() => {

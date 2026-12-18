@@ -6,6 +6,7 @@ import { Share } from "@capacitor/share";
 import { isNative, PUBLIC_URL } from "../platform";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
+import { isGarageRoute } from "../lib/format";
 import { IconButton, LineBadge, PanelHeader, SectionTitle, toast } from "../ui";
 import { ArrivalRow, StopTitle, groupByRoute, useArrivals } from "./common";
 
@@ -25,7 +26,7 @@ export function StopScreen() {
   const navigate = useNavigate();
   const back = useBack("/");
   const { id = "" } = useParams();
-  const { index } = useData();
+  const { index, snapshot } = useData();
   const stop = index?.stopsById.get(id);
   const arrivals = useArrivals(id);
   const favorite = useStore((s) => s.favorites.includes(id));
@@ -44,10 +45,18 @@ export function StopScreen() {
     );
   }
 
+  const inService = new Set<string>();
+  for (const v of snapshot?.vehicles ?? []) {
+    if (isGarageRoute(v.r, index?.routesById.get(v.r)?.short)) continue;
+    inService.add(v.r);
+  }
   const routes = [...(index?.stopRoutes.get(id) ?? [])]
     .map((rid) => index!.routesById.get(rid)!)
     .filter(Boolean)
-    .sort((a, b) => a.short.localeCompare(b.short, "en", { numeric: true }));
+    .sort((a, b) => {
+      const idle = Number(!inService.has(a.id)) - Number(!inService.has(b.id));
+      return idle || a.short.localeCompare(b.short, "en", { numeric: true });
+    });
   const groups = groupByRoute(arrivals);
 
   return (
@@ -103,7 +112,7 @@ export function StopScreen() {
                 onClick={() => navigate(paths.line(r.id))}
                 className="state rounded-lg p-1"
               >
-                <LineBadge route={r} size="lg" />
+                <LineBadge route={r} size="lg" dim={!inService.has(r.id)} />
               </button>
             ))}
           </div>

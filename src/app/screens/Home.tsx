@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { useData } from "../data";
 import { Icon } from "../icons";
 import { useT } from "../i18n";
+import { isGarageRoute } from "../lib/format";
 import { useStore } from "../store";
 import { FilterChip, IconButton, LineBadge } from "../ui";
 import { LinesScreen } from "./Lines";
@@ -32,6 +33,7 @@ export function SelectedChips() {
   const navigate = useNavigate();
   const { index, snapshot } = useData();
   const selected = useStore((s) => s.selected);
+  const showGarage = useStore((s) => s.showGarage);
   const toggle = useStore((s) => s.toggleRoute);
   const clear = useStore((s) => s.clearSelected);
   return (
@@ -55,7 +57,9 @@ export function SelectedChips() {
       )}
       {!selected.length && snapshot && (
         <span className="self-center whitespace-nowrap rounded-full bg-surface-container-high/90 px-3 py-1 text-xs text-on-surface-variant">
-          {t("vehiclesOnMap", { n: snapshot.vehicles.length })}
+          {t("vehiclesOnMap", {
+            n: snapshot.vehicles.filter((v) => showGarage || !isGarageRoute(v.r, index?.routesById.get(v.r)?.short)).length,
+          })}
         </span>
       )}
     </div>
