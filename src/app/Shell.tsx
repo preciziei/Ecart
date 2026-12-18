@@ -3,7 +3,7 @@ import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "reac
 import { useData, useMediaQuery, useNow, useOnline } from "./data";
 import { Icon, type IconName } from "./icons";
 import { useT } from "./i18n";
-import { MapView, flyTo, zoomMap } from "./MapView";
+import { MapView, flyTo, frameMap, zoomMap } from "./MapView";
 import { useBackHandler } from "./native/back";
 import { haptic } from "./native/haptics";
 import { useFocus } from "./routes";
@@ -23,7 +23,7 @@ import { StopScreen } from "./screens/Stop";
 import { VehicleScreen } from "./screens/Vehicle";
 import { requestLocation, useStore } from "./store";
 import { detentVisible, settleSheet, sheetDetents, type Detent } from "./sheet";
-import { Button, Fab, IconButton, Snackbar, cx } from "./ui";
+import { Button, Fab, Snackbar, cx } from "./ui";
 import { fmtAge, hexToCss } from "./lib/format";
 
 const DETAIL = /^\/(line|stop|vehicle|settings)(\/|$)/;
@@ -555,6 +555,11 @@ function MapControls({ desktop }: { desktop: boolean }) {
   const t = useT();
   const me = useStore((s) => s.me);
   const locating = useStore((s) => s.locating);
+  const selected = useStore((s) => s.selected);
+  const trip = useStore((s) => s.trip);
+  const follow = useStore((s) => s.follow);
+  const focus = useFocus();
+  const showFrame = !!focus.lineId || !!focus.vehicleId || !!trip || !!follow || selected.length > 0;
   const onLocate = () => {
     if (me) flyTo(me.lat, me.lon, 15.5);
     requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
@@ -583,6 +588,7 @@ function MapControls({ desktop }: { desktop: boolean }) {
           </button>
         </div>
       )}
+      {showFrame && <Fab icon="route" label={t("frameRoute")} onClick={frameMap} />}
       <Fab icon="locate" label={t("locate")} onClick={onLocate} busy={locating} active={!!me} />
     </div>
   );
@@ -648,7 +654,6 @@ function useShortcuts(desktop: boolean) {
 /* ---------- shell ---------- */
 
 export function Shell() {
-  const t = useT();
   const desktop = useMediaQuery("(min-width: 840px)");
   const setTopPad = useStore((s) => s.setTopPad);
   const setSheetPad = useStore((s) => s.setSheetPad);
@@ -724,13 +729,12 @@ export function Shell() {
       {panelOpen && (
         <div className="flex h-full min-h-0 w-[min(480px,calc(100%-5rem))] min-w-0 shrink flex-col py-3 pr-3">
           <aside className="relative z-20 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl bg-surface-container-low shadow-elev1">
-            <IconButton icon="close" label={t("close")} onClick={() => setPanel("collapsed")} className="absolute top-1 right-1 z-10" />
             {tripId && (
-              <div className="relative z-10 shrink-0 px-3 pt-3 pr-14">
+              <div className="relative z-10 shrink-0 px-3 pt-3">
                 <TripPill expandable={focus.vehicleId !== tripId} />
               </div>
             )}
-            <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto [&_header]:pr-12">
+            <div key={pathname} className="fade-in scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
               <Content />
             </div>
           </aside>

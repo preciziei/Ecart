@@ -56,6 +56,13 @@ export function VehicleScreen() {
       <div>
         <PanelHeader title={t("vehicle")} onBack={back} backLabel={t("back")} />
         <p className="px-4 py-6 text-on-surface-variant">{snapshot ? t("vehicleNotFound") : t("loadingData")}</p>
+        {tracking && snapshot && (
+          <div className="px-4 pb-3">
+            <Button variant="filled" size="lg" icon="close" className="w-full" onClick={() => endTrip()}>
+              {t("stopTrip")}
+            </Button>
+          </div>
+        )}
       </div>
     );
   }

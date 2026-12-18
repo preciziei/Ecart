@@ -369,6 +369,11 @@ export function TripCard({ variant = "card" }: { variant?: "compact" | "card" })
         <p className="min-w-0 flex-1 truncate px-2 text-sm text-on-surface-variant">
           {snapshot ? t("vehicleNotFound") : t("loadingData")}
         </p>
+        {snapshot && (
+          <Button variant="text" onClick={clearTrip}>
+            {t("stopTrip")}
+          </Button>
+        )}
       </div>
     );
   } else if (!pattern) {
@@ -376,6 +381,9 @@ export function TripCard({ variant = "card" }: { variant?: "compact" | "card" })
       <div className="flex items-center gap-1 py-1 pr-1 pl-1">
         <LineButton route={route ? { ...route, short: "?" } : undefined} vehicleId={trip.vehicleId} />
         <p className="min-w-0 flex-1 px-2 text-sm leading-snug text-on-surface-variant">{t("routeUnknown")}</p>
+        <Button variant="text" onClick={clearTrip}>
+          {t("stopTrip")}
+        </Button>
       </div>
     );
   } else if (toIdx >= 0 && progress && progress.phase !== "passed") {

@@ -394,6 +394,7 @@ export function MapView() {
   const framedStation = useRef<string | null>(null);
   const userMoved = useRef(false);
   const reasonRef = useRef<string | null>(null);
+  const frameNow = useRef<() => void>(() => {});
   if (follow !== followRef.current) {
     followRef.current = follow;
     if (follow) {
@@ -491,6 +492,9 @@ export function MapView() {
         if (sid) return void navigate(paths.stop(sid));
         useStore.getState().setOpenStation(String(mark.properties.id));
       }
+      // A tap on empty map shrinks the phone sheet. Stop and vehicle hits returned above.
+      const { panel, setPanel } = useStore.getState();
+      if (panel === "big" && !matchMedia("(min-width: 840px)").matches) setPanel("small");
     });
     map.on("mousemove", (e) => {
       const hit =
@@ -875,7 +879,80 @@ export function MapView() {
     return () => window.clearTimeout(timer);
   }, [focus.stopId, focus.lineId, focus.vehicleId, vehicle, follow, followCam, lookingAtTrip, bundle, index, snapshot, styleVersion, topPad, sheetPad, autoPan, menusClosed, openStation, me, locating, locError]);
 
-  /* ---- external camera requests (locate button) ---- */
+  /* ---- manual recenter: same subject the camera would frame, after a drag ---- */
+  frameNow.current = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    userMoved.current = false;
+    const vehicles = snapshot?.vehicles ?? [];
+    const flyFollow = (id: string) => {
+      const v = vehicles.find((x) => x.id === id);
+      if (!v) return false;
+      const a = anim.current.get(id);
+      let center: [number, number] = [v.lon, v.lat];
+      if (a) {
+        const k = reducedMotion() ? 1 : Math.min(1, (performance.now() - a.t0) / TWEEN_MS);
+        const e = 1 - (1 - k) ** 2;
+        center = [a.from[0] + (a.to[0] - a.from[0]) * e, a.from[1] + (a.to[1] - a.from[1]) * e];
+      }
+      const token = ++followFlyToken.current;
+      followFlying.current = true;
+      const done = () => {
+        if (followFlyToken.current === token) followFlying.current = false;
+      };
+      map.once("moveend", done);
+      map.flyTo({ center, zoom: Math.max(map.getZoom(), FOLLOW_ZOOM), essential: true });
+      requestAnimationFrame(() => {
+        if (!map.isMoving()) done();
+      });
+      followFramed.current = id;
+      followPad.current = `${Math.round(topPad)}:${Math.round(sheetPad)}`;
+      return true;
+    };
+    const frameTrip = () => {
+      if (!trip || !index) return false;
+      const pts: [number, number][] = [];
+      const pos = useStore.getState().me;
+      if (pos) pts.push([pos.lon, pos.lat]);
+      const bus = tripVehicleRef.current;
+      if (bus) pts.push([bus.lon, bus.lat]);
+      for (const id of [trip.from, trip.to]) {
+        if (!id) continue;
+        const stop = index.stopsById.get(id);
+        if (stop) pts.push([stop.lon, stop.lat]);
+      }
+      if (pts.length === 0) return false;
+      framePoints(map, pts, 16);
+      framedTrip.current = tripPointKey;
+      return true;
+    };
+    if (follow && followCam && flyFollow(follow)) return;
+    if (lookingAtTrip && frameTrip()) return;
+    if (focus.lineId && bundle && index) {
+      const pts = routeFramePoints(bundle, index, focus.lineId, vehicles);
+      if (pts.length > 0) {
+        framePoints(map, pts, 16);
+        return;
+      }
+    }
+    if (focus.vehicleId && index) {
+      const v = vehicles.find((x) => x.id === focus.vehicleId);
+      if (v) {
+        const pattern = v.p >= 0 && bundle ? bundle.patterns[v.p] : undefined;
+        framePoints(map, vehicleFramePoints(v, pattern, index.stopsById), 16.5);
+        return;
+      }
+    }
+    if (follow && flyFollow(follow)) return;
+    if (trip && frameTrip()) return;
+    if (bundle && index && selected.length > 0) {
+      const pts: [number, number][] = [];
+      for (const id of selected) pts.push(...routeFramePoints(bundle, index, id, vehicles));
+      if (pts.length > 0) framePoints(map, pts, 16);
+    }
+  };
+
+  /* ---- external camera requests (locate button, fit route) ---- */
   useEffect(() => {
     const onFly = (e: Event) => {
       const d = (e as CustomEvent<{ lat: number; lon: number; zoom?: number }>).detail;
@@ -886,11 +963,14 @@ export function MapView() {
       if (d > 0) mapRef.current?.zoomIn();
       else mapRef.current?.zoomOut();
     };
+    const onFrame = () => frameNow.current();
     addEventListener("ecart:fly", onFly);
     addEventListener("ecart:zoom", onZoom);
+    addEventListener("ecart:frame", onFrame);
     return () => {
       removeEventListener("ecart:fly", onFly);
       removeEventListener("ecart:zoom", onZoom);
+      removeEventListener("ecart:frame", onFrame);
     };
   }, []);
 
@@ -908,4 +988,9 @@ export function flyTo(lat: number, lon: number, zoom?: number) {
 
 export function zoomMap(dir: 1 | -1) {
   dispatchEvent(new CustomEvent("ecart:zoom", { detail: dir }));
+}
+
+/** Refit the route, trip, or vehicle the camera would frame on its own. */
+export function frameMap() {
+  dispatchEvent(new CustomEvent("ecart:frame"));
 }
