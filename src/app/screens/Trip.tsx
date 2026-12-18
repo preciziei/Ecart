@@ -527,7 +527,7 @@ export function TripBar() {
           <button
             type="button"
             onClick={openFrom}
-            className="state flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full px-2 text-left text-on-surface-variant"
+            className="state flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full px-2 text-left text-on-surface"
           >
             <Icon name="search" />
             <span className="truncate text-base">{t("pickStart")}</span>
