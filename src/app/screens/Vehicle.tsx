@@ -7,7 +7,7 @@ import { useStore } from "../store";
 import { photoLicenseName } from "../photos";
 import { photoFor } from "../vehicle-files";
 import { Button, ListItem, LineBadge, PanelHeader, SectionTitle, cx } from "../ui";
-import { EtaText, StopTitle } from "./common";
+import { EtaText } from "./common";
 
 function Stat({ label, value, unit, dim }: { label: string; value: string; unit?: string; dim?: boolean }) {
   return (
@@ -94,7 +94,7 @@ export function VehicleScreen() {
             return (
               <ListItem
                 key={`${sid}-${i}`}
-                title={stop ? <StopTitle id={sid} name={stop.name} /> : sid}
+                title={stop ? stop.name : sid}
                 trailing={<EtaText seconds={secs} className="text-base font-medium text-on-surface" />}
                 onClick={() => navigate(paths.stop(sid))}
               />
