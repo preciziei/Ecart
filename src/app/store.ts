@@ -48,8 +48,6 @@ interface State {
   seed: string;
   mode: ThemeMode;
   lang: Lang;
-  /** Use the Android system accent (Material You) as the seed. */
-  dynamicColor: boolean;
   /** Download and install app updates without asking first (native only). */
   autoInstall: boolean;
   /** Show the vehicle-photo coverage list in settings. */
@@ -60,10 +58,6 @@ interface State {
   showUnknown: boolean;
   /** List lines that currently have no vehicles. Off by default. */
   showIdleLines: boolean;
-  /** Recolor the app and map from the open vehicle's line. On by default. */
-  dynamicMapColor: boolean;
-  /** Recolor the app and map from the open line. On by default. */
-  dynamicLineColor: boolean;
   /** Frame a line, stop, vehicle, or station. With nothing selected, a closed sheet flies to your position. On by default. */
   autoPan: boolean;
   /** Home and work, shown in search and under Saved. */
@@ -86,14 +80,11 @@ interface State {
   setSeed: (hex: string) => void;
   setMode: (m: ThemeMode) => void;
   setLang: (l: Lang) => void;
-  setDynamicColor: (b: boolean) => void;
   setAutoInstall: (b: boolean) => void;
   setDevOptions: (b: boolean) => void;
   setShowGarage: (b: boolean) => void;
   setShowUnknown: (b: boolean) => void;
   setShowIdleLines: (b: boolean) => void;
-  setDynamicMapColor: (b: boolean) => void;
-  setDynamicLineColor: (b: boolean) => void;
   setAutoPan: (b: boolean) => void;
   setPlace: (p: PinnedPlace) => void;
   clearPlace: (slot: PinnedPlace["slot"]) => void;
@@ -101,9 +92,6 @@ interface State {
 
   /* ---- session only ---- */
   dark: boolean;
-  /** Material You accent reported by Android, cached across launches. */
-  systemAccent: string | null;
-  setSystemAccent: (hex: string | null) => void;
   follow: string | null;
   /**
    * Phone sheet detent: small or big. Neither covers the map.
@@ -112,8 +100,10 @@ interface State {
   panel: Detent;
   /** Phone sheet is showing the trip instead of the current page. */
   tripSheet: boolean;
-  /** Live theme override while a vehicle or line is open. Not persisted. */
-  trackAccent: string | null;
+  /** UI seed override for the current screen or trip. Not persisted. */
+  uiAccent: string | null;
+  /** Map seed override for the current screen or trip. Not persisted. */
+  mapAccent: string | null;
   /** Station whose stops are shown ungrouped on the map. Cleared when the tab changes. */
   openStation: string | null;
   setOpenStation: (id: string | null) => void;
@@ -133,7 +123,8 @@ interface State {
   topPad: number;
   setDark: (d: boolean) => void;
   setFollow: (id: string | null) => void;
-  setTrackAccent: (hex: string | null) => void;
+  setUiAccent: (hex: string | null) => void;
+  setMapAccent: (hex: string | null) => void;
   /** Keep the map camera on this vehicle until the rider pans. */
   startFollow: (id: string) => void;
   setPanel: (d: Detent) => void;
@@ -167,14 +158,11 @@ export const useStore = create<State>()(
       seed: DEFAULT_SEED,
       mode: "system",
       lang: browserLang(),
-      dynamicColor: isNative,
       autoInstall: true,
       devOptions: false,
       showGarage: false,
       showUnknown: false,
       showIdleLines: false,
-      dynamicMapColor: true,
-      dynamicLineColor: true,
       autoPan: true,
       places: [],
       tripNotify: true,
@@ -213,26 +201,22 @@ export const useStore = create<State>()(
       setSeed: (seed) => set({ seed }),
       setMode: (mode) => set({ mode }),
       setLang: (lang) => set({ lang }),
-      setDynamicColor: (dynamicColor) => set({ dynamicColor }),
       setAutoInstall: (autoInstall) => set({ autoInstall }),
       setDevOptions: (devOptions) => set({ devOptions }),
       setShowGarage: (showGarage) => set({ showGarage }),
       setShowUnknown: (showUnknown) => set({ showUnknown }),
       setShowIdleLines: (showIdleLines) => set({ showIdleLines }),
-      setDynamicMapColor: (dynamicMapColor) => set({ dynamicMapColor }),
-      setDynamicLineColor: (dynamicLineColor) => set({ dynamicLineColor }),
       setAutoPan: (autoPan) => set({ autoPan }),
       setPlace: (place) => set((s) => ({ places: [...s.places.filter((p) => p.slot !== place.slot), place] })),
       clearPlace: (slot) => set((s) => ({ places: s.places.filter((p) => p.slot !== slot) })),
       setTripNotify: (tripNotify) => set({ tripNotify }),
 
       dark: false,
-      systemAccent: null,
-      setSystemAccent: (systemAccent) => set({ systemAccent }),
       follow: null,
       panel: "small",
       tripSheet: false,
-      trackAccent: null,
+      uiAccent: null,
+      mapAccent: null,
       openStation: null,
       setOpenStation: (openStation) => set({ openStation }),
       trip: null,
@@ -246,7 +230,8 @@ export const useStore = create<State>()(
       topPad: 0,
       setDark: (dark) => set({ dark }),
       setFollow: (follow) => set({ follow }),
-      setTrackAccent: (trackAccent) => set({ trackAccent }),
+      setUiAccent: (uiAccent) => set({ uiAccent }),
+      setMapAccent: (mapAccent) => set({ mapAccent }),
       startFollow: (id) => {
         haptic();
         set({ follow: id });
@@ -307,14 +292,11 @@ export const useStore = create<State>()(
         seed: s.seed,
         mode: s.mode,
         lang: s.lang,
-        dynamicColor: s.dynamicColor,
         autoInstall: s.autoInstall,
         devOptions: s.devOptions,
         showGarage: s.showGarage,
         showUnknown: s.showUnknown,
         showIdleLines: s.showIdleLines,
-        dynamicMapColor: s.dynamicMapColor,
-        dynamicLineColor: s.dynamicLineColor,
         autoPan: s.autoPan,
         places: s.places,
         tripNotify: s.tripNotify,

@@ -107,10 +107,6 @@ export function SettingsScreen() {
   const setMode = useStore((s) => s.setMode);
   const setSeed = useStore((s) => s.setSeed);
   const setLang = useStore((s) => s.setLang);
-  const dynamicColor = useStore((s) => s.dynamicColor);
-  const setDynamicColor = useStore((s) => s.setDynamicColor);
-  const systemAccent = useStore((s) => s.systemAccent);
-  const useSystem = isNative && !!systemAccent && dynamicColor;
   const devOptions = useStore((s) => s.devOptions);
   const setDevOptions = useStore((s) => s.setDevOptions);
   const showGarage = useStore((s) => s.showGarage);
@@ -123,10 +119,6 @@ export function SettingsScreen() {
   const setAutoPan = useStore((s) => s.setAutoPan);
   const tripNotify = useStore((s) => s.tripNotify);
   const setTripNotify = useStore((s) => s.setTripNotify);
-  const dynamicMapColor = useStore((s) => s.dynamicMapColor);
-  const setDynamicMapColor = useStore((s) => s.setDynamicMapColor);
-  const dynamicLineColor = useStore((s) => s.dynamicLineColor);
-  const setDynamicLineColor = useStore((s) => s.setDynamicLineColor);
   const navigate = useNavigate();
   const { available, install } = useInstallPrompt();
 
@@ -163,36 +155,18 @@ export function SettingsScreen() {
 
       <SectionTitle>{t("color")}</SectionTitle>
       <div className="flex flex-wrap items-center gap-3 px-4" role="radiogroup" aria-label={t("color")}>
-        {isNative && systemAccent && (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={dynamicColor}
-            onClick={() => setDynamicColor(true)}
-            className={cx(
-              "state flex h-11 items-center gap-2 rounded-full border-2 px-4 text-sm",
-              dynamicColor ? "border-on-surface" : "border-outline-variant",
-            )}
-          >
-            <span className="size-5 rounded-full" style={{ background: systemAccent }} />
-            {t("dynamicColor")}
-          </button>
-        )}
         {SEEDS.map((s) => (
           <button
             key={s.hex}
             type="button"
             role="radio"
-            aria-checked={!useSystem && seed.toLowerCase() === s.hex}
+            aria-checked={seed.toLowerCase() === s.hex}
             aria-label={s.name}
             title={s.name}
-            onClick={() => {
-              setDynamicColor(false);
-              setSeed(s.hex);
-            }}
+            onClick={() => setSeed(s.hex)}
             className={cx(
               "state size-11 rounded-full border-4",
-              !useSystem && seed.toLowerCase() === s.hex ? "border-on-surface" : "border-transparent",
+              seed.toLowerCase() === s.hex ? "border-on-surface" : "border-transparent",
             )}
             style={{ background: s.hex }}
           />
@@ -203,10 +177,7 @@ export function SettingsScreen() {
             type="color"
             aria-label={t("color")}
             value={/^#[0-9a-f]{6}$/i.test(seed) ? seed : "#1565c0"}
-            onChange={(e) => {
-              setDynamicColor(false);
-              setSeed(e.target.value);
-            }}
+            onChange={(e) => setSeed(e.target.value)}
             className="absolute inset-0 cursor-pointer opacity-0"
           />
         </label>
@@ -231,8 +202,6 @@ export function SettingsScreen() {
         </div>
       )}
       <Switch checked={autoPan} onChange={setAutoPan} label={t("autoPan")} />
-      <Switch checked={dynamicLineColor} onChange={setDynamicLineColor} label={t("dynamicLineColor")} />
-      <Switch checked={dynamicMapColor} onChange={setDynamicMapColor} label={t("dynamicMapColor")} />
       <Switch checked={showGarage} onChange={setShowGarage} label={t("showGarage")} />
       <Switch checked={showUnknown} onChange={setShowUnknown} label={t("showUnknown")} />
       <Switch checked={showIdleLines} onChange={setShowIdleLines} label={t("showIdleLines")} />

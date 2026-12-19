@@ -50,14 +50,24 @@ export type Role = (typeof ROLES)[number];
 export type ThemeMode = "system" | "light" | "dark";
 
 export const DEFAULT_SEED = "#1565c0";
+/** Neutral seed for station screens, and for the sheet while a line or vehicle is open. */
+export const GRAY_SEED = "#5f6368";
 
 export const SEEDS: { name: string; hex: string }[] = [
   { name: "CTP", hex: "#1565c0" },
+  { name: "Navy", hex: "#1a237e" },
+  { name: "Cyan", hex: "#00838f" },
   { name: "Teal", hex: "#00796b" },
-  { name: "Violet", hex: "#6750a4" },
-  { name: "Orange", hex: "#e65100" },
   { name: "Green", hex: "#2e7d32" },
+  { name: "Lime", hex: "#9e9d24" },
+  { name: "Amber", hex: "#ff8f00" },
+  { name: "Orange", hex: "#e65100" },
+  { name: "Brown", hex: "#6d4c41" },
   { name: "Rose", hex: "#c2185b" },
+  { name: "Violet", hex: "#6750a4" },
+  { name: "Indigo", hex: "#3949ab" },
+  { name: "Gray", hex: "#5f6368" },
+  { name: "Slate", hex: "#455a64" },
 ];
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -81,16 +91,14 @@ export function resolveDark(mode: ThemeMode): boolean {
 
 const LS_SEED = "ecart.seed";
 const LS_MODE = "ecart.mode";
-const LS_ACCENT = "ecart.accent";
 
 /**
  * Applies the theme to the document. Returns whether dark mode is active.
- * `accent` (the Android system color) overrides the seed when Material You is on, and is cached for the next first paint.
- * `live` paints over both for the open vehicle or line and is never stored.
+ * `live` paints over the seed for the current screen or trip and is never stored.
  */
-export function applyTheme(seed: string, mode: ThemeMode, accent: string | null = null, live: string | null = null): boolean {
+export function applyTheme(seed: string, mode: ThemeMode, live: string | null = null): boolean {
   const dark = resolveDark(mode);
-  const scheme = buildScheme(live ?? accent ?? seed, dark);
+  const scheme = buildScheme(live ?? seed, dark);
   const root = document.documentElement;
   for (const role of ROLES) root.style.setProperty(`--md-${kebab(role)}`, scheme[role]);
   root.classList.toggle("dark", dark);
@@ -99,8 +107,7 @@ export function applyTheme(seed: string, mode: ThemeMode, accent: string | null 
   try {
     localStorage.setItem(LS_SEED, seed);
     localStorage.setItem(LS_MODE, mode);
-    if (accent) localStorage.setItem(LS_ACCENT, accent);
-    else localStorage.removeItem(LS_ACCENT);
+    localStorage.removeItem("ecart.accent");
   } catch {
     /* private mode: the theme just won't survive a reload before hydration */
   }
@@ -108,17 +115,15 @@ export function applyTheme(seed: string, mode: ThemeMode, accent: string | null 
 }
 
 /** Synchronous boot values so the first paint already has the right colors. */
-export function bootTheme(): { seed: string; mode: ThemeMode; accent: string | null } {
+export function bootTheme(): { seed: string; mode: ThemeMode } {
   let seed = DEFAULT_SEED;
   let mode: ThemeMode = "system";
-  let accent: string | null = null;
   try {
-    accent = localStorage.getItem(LS_ACCENT);
     seed = localStorage.getItem(LS_SEED) || DEFAULT_SEED;
     const m = localStorage.getItem(LS_MODE);
     if (m === "light" || m === "dark" || m === "system") mode = m;
   } catch {
     /* ignore */
   }
-  return { seed, mode, accent };
+  return { seed, mode };
 }

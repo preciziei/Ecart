@@ -152,6 +152,15 @@ test("line page draws a direction diagram with vehicles", async ({ page }, info)
   await expect(page.getByRole("list", { name: "Stops" }).getByRole("listitem").first()).toBeVisible();
 });
 
+test("settings lists the expanded accent colors", async ({ page }) => {
+  await ready(page);
+  await page.goto("/settings");
+  await expect(page.getByRole("radio", { name: "CTP" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Gray" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Navy" })).toBeVisible();
+  await expect(page.getByText("System colors")).toHaveCount(0);
+});
+
 test("settings: language and theme switch", async ({ page }) => {
   await ready(page);
   await page.goto("/settings");

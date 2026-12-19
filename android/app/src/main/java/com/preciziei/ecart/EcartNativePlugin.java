@@ -25,10 +25,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Native helpers the web layer cannot do itself: the Material You accent and self-updating via PackageInstaller.
+ * Native helpers the web layer cannot do itself: self-updating via PackageInstaller.
  *
  * JS API (see src/app/native/bridge.ts):
- *  - getSystemAccent() -> { color?: "#rrggbb" }   (API 31+)
  *  - downloadApk({ url }) -> { bytes }            emits "downloadProgress" { percent }
  *  - installApk({ url? }) -> { status }           installs the downloaded file (downloads first when url is given)
  *  - requestTripPermission() -> { granted }
@@ -43,16 +42,6 @@ public class EcartNativePlugin extends Plugin {
 
     static final String ACTION_INSTALL_RESULT = "com.preciziei.ecart.INSTALL_RESULT";
     private static final String APK_NAME = "ecart-update.apk";
-
-    @PluginMethod
-    public void getSystemAccent(PluginCall call) {
-        JSObject res = new JSObject();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            int c = getContext().getResources().getColor(android.R.color.system_accent1_500, getContext().getTheme());
-            res.put("color", String.format("#%06x", c & 0xFFFFFF));
-        }
-        call.resolve(res);
-    }
 
     @PluginMethod
     public void requestTripPermission(PluginCall call) {

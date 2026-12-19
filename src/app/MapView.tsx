@@ -71,11 +71,10 @@ function framePoints(map: MlMap, points: [number, number][], maxZoom: number) {
   });
 }
 
-/** Seed the map should paint with. A tracked line wins, then Material You, then the chosen seed. */
+/** Seed the map should paint with. A screen or trip override wins, then the chosen seed. */
 function mapSeed(): string {
   const s = useStore.getState();
-  if (s.trackAccent) return s.trackAccent;
-  return s.dynamicColor && s.systemAccent ? s.systemAccent : s.seed;
+  return s.mapAccent ?? s.seed;
 }
 
 interface Anim {
@@ -353,10 +352,8 @@ export function MapView() {
   const selected = useStore((s) => s.selected);
   const dark = useStore((s) => s.dark);
   const seed = useStore((s) => s.seed);
-  const dynamicColor = useStore((s) => s.dynamicColor);
-  const systemAccent = useStore((s) => s.systemAccent);
-  const trackAccent = useStore((s) => s.trackAccent);
-  const accent = trackAccent ?? (dynamicColor && systemAccent ? systemAccent : seed);
+  const mapAccent = useStore((s) => s.mapAccent);
+  const accent = mapAccent ?? seed;
   const showGarage = useStore((s) => s.showGarage);
   const showUnknown = useStore((s) => s.showUnknown);
   const follow = useStore((s) => s.follow);

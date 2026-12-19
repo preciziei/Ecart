@@ -25,6 +25,7 @@ import { requestLocation, useStore } from "./store";
 import { detentVisible, settleSheet, sheetDetents, type Detent } from "./sheet";
 import { Button, Fab, Snackbar, cx } from "./ui";
 import { fmtAge, hexToCss } from "./lib/format";
+import { GRAY_SEED } from "./theme";
 
 const DETAIL = /^\/(line|stop|vehicle|settings)(\/|$)/;
 const SHEET_EASE = "transform 0.28s cubic-bezier(0.2, 0, 0, 1)";
@@ -692,9 +693,8 @@ export function Shell() {
   const setFollow = useStore((s) => s.setFollow);
   const tripId = useStore((s) => s.trip?.vehicleId ?? null);
   const { snapshot, index } = useData();
-  const dynamicMapColor = useStore((s) => s.dynamicMapColor);
-  const dynamicLineColor = useStore((s) => s.dynamicLineColor);
-  const setTrackAccent = useStore((s) => s.setTrackAccent);
+  const setUiAccent = useStore((s) => s.setUiAccent);
+  const setMapAccent = useStore((s) => s.setMapAccent);
   useEffect(() => {
     if (follow && focus.vehicleId && follow !== focus.vehicleId) setFollow(null);
   }, [follow, focus.vehicleId, setFollow]);
@@ -713,15 +713,33 @@ export function Shell() {
     seenTrip.current = tripId;
   }, [tripId, desktop, setPanel, setTripSheet]);
   useEffect(() => {
-    const vehicleRoute =
-      dynamicMapColor && focus.vehicleId && index
-        ? index.routesById.get(snapshot?.vehicles.find((v) => v.id === focus.vehicleId)?.r ?? "")
-        : undefined;
-    const lineRoute = dynamicLineColor && focus.lineId && index ? index.routesById.get(focus.lineId) : undefined;
-    const route = vehicleRoute ?? lineRoute;
-    const next = route ? hexToCss(route.color) : null;
-    if (useStore.getState().trackAccent !== next) setTrackAccent(next);
-  }, [dynamicMapColor, dynamicLineColor, focus.vehicleId, focus.lineId, snapshot, index, setTrackAccent]);
+    const routeOf = (vehicleId: string | undefined) => {
+      if (!vehicleId || !index) return undefined;
+      return index.routesById.get(snapshot?.vehicles.find((v) => v.id === vehicleId)?.r ?? "");
+    };
+    const tripRoute = routeOf(tripId ?? undefined);
+    const tripColor = tripRoute ? hexToCss(tripRoute.color) : null;
+    let ui: string | null = null;
+    let map: string | null = null;
+    if (tripColor) {
+      ui = tripColor;
+      map = tripColor;
+    } else if (focus.stopId) {
+      ui = GRAY_SEED;
+      map = GRAY_SEED;
+    } else if (focus.lineId && index) {
+      const route = index.routesById.get(focus.lineId);
+      ui = GRAY_SEED;
+      map = route ? hexToCss(route.color) : GRAY_SEED;
+    } else if (focus.vehicleId) {
+      const route = routeOf(focus.vehicleId);
+      ui = GRAY_SEED;
+      map = route ? hexToCss(route.color) : GRAY_SEED;
+    }
+    const s = useStore.getState();
+    if (s.uiAccent !== ui) setUiAccent(ui);
+    if (s.mapAccent !== map) setMapAccent(map);
+  }, [tripId, focus.vehicleId, focus.lineId, focus.stopId, snapshot, index, setUiAccent, setMapAccent]);
   // Changing tab closes an ungrouped station. It does not reopen a panel the user closed.
   const setOpenStation = useStore((s) => s.setOpenStation);
   useEffect(() => {

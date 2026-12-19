@@ -2,7 +2,7 @@
 
 Ecart is a live public-transport tracker for Iasi (Romania): trams, buses and trolleybuses on a map, ETAs per stop,
 favorites and line presets. A Cloudflare Worker polls the Tranzy open-data API, matches vehicles to route patterns and
-learns speeds to produce ETAs. The React PWA consumes it, and the same bundle is wrapped by Capacitor into a Material You
+learns speeds to produce ETAs. The React PWA consumes it, and the same bundle is wrapped by Capacitor into an
 Android app that self-updates from GitHub releases.
 
 ## Directory map
@@ -13,7 +13,7 @@ Android app that self-updates from GitHub releases.
 | `src/shared/` | Dependency-free code used by worker and app: `types.ts`, `tracker.ts` (match vehicles to patterns), `eta.ts` (`SpeedModel`), `arrivals.ts`, `geo.ts` (polyline, `Path`), `stopdest.ts` (`computeStopDest`) |
 | `src/app/` | React 19 + Vite + Tailwind 4 + react-router. `main.tsx` boot, `Shell.tsx` layout, `data.tsx` `DataProvider`/`useData`/`TransitIndex`, `store.ts` zustand, `MapView.tsx` + `map-data.ts` (MapLibre), `theme.ts` (M3 palette), `i18n.ts`, `ui.tsx` primitives, `icons.tsx`, `routes.ts`, `platform.ts` |
 | `src/app/screens/` | `Explore` (default: nearby, favorites, selected lines), `Line`, `Lines` (includes live vehicles), `Saved`, `Search` (stops, lines, places, destination card), `Settings`, `Stop`, `Vehicle`, `Trip` (trip card), `common.tsx` |
-| `src/app/native/` | Capacitor glue: `bridge.ts` (`EcartNative` plugin typing), `updater.ts`, `haptics.ts`, `system.ts` (status bar, splash, system accent), `back.ts` (back-button handlers), `NativeBoot.tsx` |
+| `src/app/native/` | Capacitor glue: `bridge.ts` (`EcartNative` plugin typing), `updater.ts`, `haptics.ts`, `system.ts` (status bar, splash), `back.ts` (back-button handlers), `NativeBoot.tsx` |
 | `src/app/lib/` | `format.ts` (incl. `norm`), `idb.ts` (IndexedDB cache) |
 | `android/` | Generated Capacitor project, committed. Java in `app/src/main/java/com/preciziei/ecart/`: `EcartNativePlugin`, `InstallResultReceiver`, `MainActivity` |
 | `scripts/` | `make-icons.mjs` (PWA + Android icons), `record-fixtures.mjs` (records Tranzy responses, needs `TRANZY_API_KEY`) |
@@ -50,8 +50,8 @@ flowchart LR
 
 ## Persisted state (zustand, localStorage key `ecart-prefs`)
 
-`selected`, `presets`, `favorites`, `recentStops` (max 8), `places` (home/work), `trip`, `tripNotify`, `seed`, `mode`, `lang`, `dynamicColor`, `autoInstall`.
-Everything else in `store.ts` (dark, systemAccent, follow, destination, me, locating, sheetPad...) is session-only. Large data goes to IndexedDB, not here.
+`selected`, `presets`, `favorites`, `recentStops` (max 8), `places` (home/work), `trip`, `tripNotify`, `seed`, `mode`, `lang`, `autoInstall`.
+Everything else in `store.ts` (dark, follow, destination, me, locating, sheetPad, uiAccent, mapAccent...) is session-only. Large data goes to IndexedDB, not here.
 The phone nav is Explore, Routes, Saved. Settings is in the top bar on a phone and in the rail on desktop. `/stations` and `/nearby` redirect to Explore.
 
 ## Commands
@@ -79,7 +79,7 @@ Secrets: `ANDROID_DEBUG_KEYSTORE` (base64 keystore, alias `ecart`), `ANDROID_KEY
 
 ## Conventions
 
-- Style with Material 3 role tokens (Tailwind classes like `bg-surface`, `text-on-surface-variant`, `text-primary`), never hardcoded colors. Palette comes from `theme.ts` (`buildScheme(seed, dark)`); on Android the seed is the system accent when `dynamicColor` is on.
+- Style with Material 3 role tokens (Tailwind classes like `bg-surface`, `text-on-surface-variant`, `text-primary`), never hardcoded colors. Palette comes from `theme.ts` (`buildScheme(seed, dark)`). Station screens use a gray seed; a line tints only the map; an active trip recolors the whole interface with that line.
 - Every user-visible string goes in `i18n.ts` for both `ro` and `en`; use `useT()`. `Key` is typed from the `en` table.
 - Destructive list actions show `toast(..., { label: t("undo") })` and fire `haptic()` (no-op on web).
 - Gate native-only code on `isNative` from `platform.ts`.
