@@ -9,6 +9,7 @@ import { useT } from "./i18n";
 import {
   EMPTY,
   drawBadge,
+  drawTramBlip,
   drawnRoutes,
   routeFeatures,
   routeFramePoints,
@@ -52,6 +53,7 @@ const HIDE_FOR_STATION = [
   "stops-hot",
   "veh-halo",
   "veh-dot",
+  "veh-tram",
   "veh-badge",
 ];
 
@@ -88,20 +90,9 @@ function setData(map: MlMap, id: string, data: GeoJSON.FeatureCollection) {
   (map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
 }
 
-/**
- * City view fades badges in later. A filtered map (a line, a vehicle, presets) fades them in sooner.
- * `zoom` is only legal as the input of a top-level interpolate, so the vehicle's own opacity is a stop.
- */
-function badgeFade(early: boolean): maplibregl.ExpressionSpecification {
-  const [from, to] = early ? [12.2, 13] : [13.2, 14];
-  return ["interpolate", ["linear"], ["zoom"], from, 0, to, ["get", "op"]];
-}
-
+/** City view shows badges later. A filtered map (a line, a vehicle, presets) shows them sooner. */
 function applyBadgeZoom(map: MlMap, early: boolean) {
   if (!map.getLayer("veh-badge")) return;
-  const fade = badgeFade(early);
-  map.setPaintProperty("veh-badge", "icon-opacity", fade);
-  map.setPaintProperty("veh-badge", "text-opacity", fade);
   map.setLayerZoomRange("veh-badge", early ? 12.2 : 13.2, 24);
 }
 
@@ -251,6 +242,7 @@ function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: strin
     id: "veh-dot",
     type: "circle",
     source: "veh",
+    filter: ["==", ["get", "tram"], 0],
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 4, 13, 4.5, 17, 7],
       "circle-color": ["get", "color"],
@@ -259,6 +251,19 @@ function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: strin
       "circle-opacity": ["get", "op"],
       "circle-stroke-opacity": ["get", "op"],
     },
+  });
+  add({
+    id: "veh-tram",
+    type: "symbol",
+    source: "veh",
+    filter: ["==", ["get", "tram"], 1],
+    layout: {
+      "icon-image": ["get", "sq"],
+      "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.62, 13, 0.7, 17, 1],
+      "icon-overlap": "always",
+      "icon-ignore-placement": true,
+    },
+    paint: { "icon-opacity": ["get", "op"] },
   });
   add({
     id: "veh-badge",
@@ -285,9 +290,9 @@ function setupLayers(map: MlMap, dark: boolean, primary: string, tertiary: strin
       "symbol-z-order": "auto",
     },
     paint: {
-      "icon-opacity": badgeFade(false),
+      "icon-opacity": ["get", "op"],
       "text-color": ["get", "tc"],
-      "text-opacity": badgeFade(false),
+      "text-opacity": ["get", "op"],
     },
   });
   add({
@@ -479,7 +484,7 @@ export function MapView() {
         [e.point.x - 10, e.point.y - 10],
         [e.point.x + 10, e.point.y + 10],
       ];
-      const veh = map.queryRenderedFeatures(box, { layers: ["veh-badge", "veh-dot"] })[0];
+      const veh = map.queryRenderedFeatures(box, { layers: ["veh-badge", "veh-dot", "veh-tram"] })[0];
       if (veh) return void navigate(paths.vehicle(String(veh.properties.id)));
       const stop = map.queryRenderedFeatures(box, { layers: ["stops-open", "stops-hot", "stops-all", "stops-multi"] })[0];
       if (stop) return void navigate(paths.stop(String(stop.properties.id)));
@@ -496,7 +501,7 @@ export function MapView() {
     map.on("mousemove", (e) => {
       const hit =
         map.queryRenderedFeatures(e.point, {
-          layers: ["veh-badge", "veh-dot", "stops-open", "stops-hot", "stops-all", "stops-multi", "stn-mark", "stn-mark-one"],
+          layers: ["veh-badge", "veh-dot", "veh-tram", "stops-open", "stops-hot", "stops-all", "stops-multi", "stn-mark", "stn-mark-one"],
         }).length > 0;
       map.getCanvas().style.cursor = hit ? "pointer" : "";
     });
@@ -618,6 +623,7 @@ export function MapView() {
   /* ---- vehicles with smooth movement ---- */
   const ensureBadge = (map: MlMap, p: VehicleProps) => {
     if (!map.hasImage(p.badge)) map.addImage(p.badge, drawBadge(p.color), { pixelRatio: 2 });
+    if (p.sq && !map.hasImage(p.sq)) map.addImage(p.sq, drawTramBlip(p.color), { pixelRatio: 2 });
   };
 
   const renderFrame = (now: number) => {

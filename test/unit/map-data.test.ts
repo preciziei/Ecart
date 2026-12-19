@@ -185,3 +185,16 @@ describe("marker rank", () => {
     expect(other.badge).toBe("badge-1565c0");
   });
 });
+
+describe("vehicle blip kind", () => {
+  it("marks trams for square blips and leaves buses and trolleybuses as circles", () => {
+    const tram = { id: "1", short: "1", long: "1", color: "ec008c", type: 0 };
+    const bus = { id: "28", short: "28", long: "28", color: "1565c0", type: 3 };
+    const trolley = { id: "43", short: "43", long: "43", color: "00897b", type: 11 };
+    const idx = index([], [], [tram, bus, trolley]);
+    expect(vehicleProps(veh({ r: "1" }), idx, 0)).toMatchObject({ tram: 1, sq: "tram-ec008c", badge: "badge-ec008c" });
+    expect(vehicleProps(veh({ r: "28" }), idx, 0)).toMatchObject({ tram: 0, sq: "", badge: "badge-1565c0" });
+    expect(vehicleProps(veh({ r: "43" }), idx, 0)).toMatchObject({ tram: 0, sq: "" });
+    expect(vehicleProps(veh({ r: "75" }), idx, 0)).toMatchObject({ tram: 0, sq: "" });
+  });
+});

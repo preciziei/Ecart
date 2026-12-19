@@ -1,7 +1,7 @@
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
 import type { LiveVehicle, PatternInfo, StaticBundle } from "../shared/types";
 import { patternShape, type TransitIndex } from "./data";
-import { hexToCss, isGarageRoute, isUnknownRoute, markerText, onColor } from "./lib/format";
+import { hexToCss, isGarageRoute, isUnknownRoute, markerText, onColor, routeKind } from "./lib/format";
 
 export const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -156,9 +156,13 @@ export interface VehicleProps {
   color: string;
   tc: string;
   badge: string;
+  /** Square blip image for trams at city zoom. Empty for buses and trolleybuses. */
+  sq: string;
   hdg: number;
   op: number;
   sel: number;
+  /** 1 for trams, 0 for buses, trolleybuses, and vehicles with no route type. */
+  tram: 0 | 1;
   /** Lower values are placed first, so they keep the numbered badge in a collision. */
   rank: number;
 }
@@ -181,48 +185,65 @@ export function vehicleProps(v: LiveVehicle, index: TransitIndex, now: number, s
   const unknown = isUnknownRoute(v.r, route?.short);
   const color = hexToCss(garage || unknown ? "5f6368" : (route?.color ?? "5f6368"));
   const selected = v.id === selectedId;
+  const tram = route && !garage && !unknown && routeKind(route) === "tram" ? 1 : 0;
   return {
     id: v.id,
     n: markerText(v.r, route?.short),
     color,
     tc: onColor(color),
     badge: `badge-${color.slice(1)}`,
+    sq: tram ? `tram-${color.slice(1)}` : "",
     hdg: v.hdg,
     op: now - v.ts > FADE_AFTER_MS ? 0.45 : 1,
     sel: selected ? 1 : 0,
+    tram,
     rank: markerRank(v.id, selected),
   };
 }
 
 /**
- * Circle with a heading chevron in the top margin, in the vehicle color.
+ * Circle with a heading triangle sitting above the disc.
  * The symbol rotates this image; the line number is drawn on top and stays upright.
- * The canvas is tight so the collision box stays close to the disc.
+ * Extra margin is even on every side so the disc stays on the vehicle.
  */
 export function drawBadge(color: string): ImageData {
-  const size = 72;
+  const size = 88;
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const ctx = c.getContext("2d")!;
   const cx = size / 2;
+  const cy = size / 2;
   ctx.beginPath();
-  ctx.arc(cx, cx, 28, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 24, 0, Math.PI * 2);
   ctx.fillStyle = color;
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = "#ffffff";
   ctx.stroke();
+  // Solid white triangle, clearly off the disc, with a dark outline for both basemaps.
   ctx.beginPath();
-  ctx.moveTo(cx, 3);
-  ctx.lineTo(cx + 12, 16);
-  ctx.lineTo(cx, 12);
-  ctx.lineTo(cx - 12, 16);
+  ctx.moveTo(cx, 2);
+  ctx.lineTo(cx + 15, 18);
+  ctx.lineTo(cx - 15, 18);
   ctx.closePath();
-  ctx.fillStyle = color;
+  ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.lineJoin = "round";
-  ctx.strokeStyle = "#ffffff";
+  ctx.strokeStyle = "#1a1a1a";
   ctx.stroke();
+  return ctx.getImageData(0, 0, size, size);
+}
+
+/** Colored square with a white stroke, used as the city-zoom tram blip. */
+export function drawTramBlip(color: string): ImageData {
+  const size = 32;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(2, 2, 28, 28);
+  ctx.fillStyle = color;
+  ctx.fillRect(5, 5, 22, 22);
   return ctx.getImageData(0, 0, size, size);
 }
