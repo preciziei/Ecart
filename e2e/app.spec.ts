@@ -147,7 +147,7 @@ test("line page draws a direction diagram with vehicles", async ({ page }, info)
   await ready(page);
   await page.goto("/line/28");
   await openSheet(page, info);
-  await expect(page.getByRole("heading", { name: /Copou/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /\d+ buses|No buses/ })).toBeVisible();
   await page.getByRole("radio", { name: /Towards Copou/ }).click();
   await expect(page.getByRole("list", { name: "Stops" }).getByRole("listitem").first()).toBeVisible();
 });
