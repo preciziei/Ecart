@@ -172,6 +172,24 @@ test("settings: language and theme switch", async ({ page }) => {
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 });
 
+test("phone sheet scrolls to the last settings control", async ({ page }, info) => {
+  if (!isPhone(info.project.name)) return;
+  await ready(page);
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  const last = page.getByRole("switch", { name: "Developer options" });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Navigation" });
+  const lastBox = await last.boundingBox();
+  const navBox = await nav.boundingBox();
+  expect(lastBox).toBeTruthy();
+  expect(navBox).toBeTruthy();
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+  await last.click();
+  await expect(last).toHaveAttribute("aria-checked", "true");
+});
+
 test("keeps working offline with the last known data", async ({ page, context }) => {
   await ready(page);
   // Wait for the service worker to take control so the shell is cached.

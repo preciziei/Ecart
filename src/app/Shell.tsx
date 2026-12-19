@@ -54,6 +54,8 @@ const NAV: { to: string; icon: IconName; label: NavLabel; match: (p: string) => 
 ];
 
 const NAV_H = 80;
+/** Drag handle row. Kept short so the first menu item sits close to the pill. */
+const HANDLE_H = 24;
 /** Sheet ease is 280ms. Camera moves after the phone sheet has reached its short height. */
 const SHEET_SETTLE_MS = 320;
 
@@ -290,6 +292,9 @@ function BottomSheet({ children }: { children: ReactNode }) {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.style.transition = animate && !reduce ? SHEET_EASE : "none";
     el.style.transform = `translateY(${Math.max(0, slotRef.current - visible)}px)`;
+    // The sheet stays slot-tall and slides down. Clip the scroller to the visible slice so the last items can be reached.
+    const scroller = scrollerRef.current;
+    if (scroller) scroller.style.height = `${Math.max(0, Math.round(visible) - HANDLE_H)}px`;
   };
   const publishNow = (visible: number) => {
     pendingVisible.current = visible;
@@ -451,7 +456,7 @@ function BottomSheet({ children }: { children: ReactNode }) {
         onPointerMove={move}
         onPointerUp={finish}
         onPointerCancel={finish}
-        className="flex h-12 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
+        className="flex h-6 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
       >
         <span className="h-1 w-8 rounded-full bg-outline" />
       </div>
@@ -461,7 +466,7 @@ function BottomSheet({ children }: { children: ReactNode }) {
         onPointerMove={onBodyMove}
         onPointerUp={finish}
         onPointerCancel={finish}
-        className="scroll-thin min-h-0 flex-1 overscroll-contain pb-4"
+        className="scroll-thin min-h-0 shrink-0 overscroll-contain pb-4"
         style={{ overflowY: scrollable ? "auto" : "hidden", touchAction: scrollable ? "pan-y" : "none" }}
       >
         {children}
