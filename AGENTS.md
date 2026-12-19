@@ -52,7 +52,7 @@ flowchart LR
 
 `selected`, `presets`, `favorites`, `recentStops` (max 8), `places` (home/work), `trip`, `tripNotify`, `seed`, `mode`, `lang`, `dynamicColor`, `autoInstall`.
 Everything else in `store.ts` (dark, systemAccent, follow, destination, me, locating, sheetPad...) is session-only. Large data goes to IndexedDB, not here.
-The phone nav is Explore, Lines, Saved. Settings is in the top bar on a phone and in the rail on desktop. `/stations` and `/nearby` redirect to Explore.
+The phone nav is Explore, Routes, Saved. Settings is in the top bar on a phone and in the rail on desktop. `/stations` and `/nearby` redirect to Explore.
 
 ## Commands
 

@@ -53,6 +53,8 @@ const NAV: { to: string; icon: IconName; label: NavLabel; match: (p: string) => 
 ];
 
 const NAV_H = 80;
+/** Sheet ease is 280ms. Camera moves after the phone sheet has reached its short height. */
+const SHEET_SETTLE_MS = 320;
 
 /** How far `el` covers the map from the top of the screen, or up from the bottom. */
 function useCover<T extends HTMLElement>(edge: "top" | "bottom", setPad: (px: number) => void, watch?: unknown) {
@@ -560,9 +562,29 @@ function MapControls({ desktop }: { desktop: boolean }) {
   const follow = useStore((s) => s.follow);
   const focus = useFocus();
   const showFrame = !!focus.lineId || !!focus.vehicleId || !!trip || !!follow || selected.length > 0;
+  // These sit on the map, outside the sheet, so a tap there shrinks it the same way an empty map tap does.
+  const shrinkSheet = () => {
+    if (desktop) return 0;
+    const { panel, setPanel } = useStore.getState();
+    if (panel !== "big") return 0;
+    setPanel("small");
+    return SHEET_SETTLE_MS;
+  };
   const onLocate = () => {
-    if (me) flyTo(me.lat, me.lon, 15.5);
-    requestLocation((m) => flyTo(m.lat, m.lon, 15.5));
+    const due = performance.now() + shrinkSheet();
+    const fly = (lat: number, lon: number) => {
+      const delay = Math.max(0, due - performance.now());
+      const go = () => flyTo(lat, lon, 15.5);
+      if (delay) window.setTimeout(go, delay);
+      else go();
+    };
+    if (me) fly(me.lat, me.lon);
+    requestLocation((m) => fly(m.lat, m.lon));
+  };
+  const onFrame = () => {
+    const wait = shrinkSheet();
+    if (wait) window.setTimeout(frameMap, wait);
+    else frameMap();
   };
   const sheetPad = useStore((s) => s.sheetPad);
   const sheetDragging = useStore((s) => s.sheetDragging);
@@ -588,7 +610,7 @@ function MapControls({ desktop }: { desktop: boolean }) {
           </button>
         </div>
       )}
-      {showFrame && <Fab icon="route" label={t("frameRoute")} onClick={frameMap} />}
+      {showFrame && <Fab icon="route" label={t("frameRoute")} onClick={onFrame} />}
       <Fab icon="locate" label={t("locate")} onClick={onLocate} busy={locating} active={!!me} />
     </div>
   );

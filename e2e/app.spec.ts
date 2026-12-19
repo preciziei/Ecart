@@ -22,14 +22,14 @@ test("opens on Explore with search, nearby, and the main navigation", async ({ p
   await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
   await expect(page.getByRole("button", { name: "My location", exact: true })).toBeVisible();
   if (!isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
-  await page.getByRole("link", { name: "Lines" }).click();
-  await expect(page.getByRole("heading", { name: "Lines" })).toBeVisible();
-  await expect(page.getByText(/\d+ lines/)).toBeVisible();
+  await page.getByRole("link", { name: "Routes" }).click();
+  await expect(page.getByRole("heading", { name: "Routes" })).toBeVisible();
+  await expect(page.getByText(/\d+ routes/)).toBeVisible();
 });
 
 test("nav is Explore, Lines and Saved on phone and desktop", async ({ page }, info) => {
   await ready(page);
-  for (const name of ["Explore", "Lines", "Saved"]) {
+  for (const name of ["Explore", "Routes", "Saved"]) {
     await expect(page.getByRole("link", { name })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "Vehicles" })).toHaveCount(0);
@@ -45,32 +45,32 @@ test("selects several lines and keeps them after a reload", async ({ page }, inf
   await ready(page);
   await page.goto("/lines");
   await openSheet(page, info);
-  await page.getByRole("checkbox", { name: "Line 1", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Line 28", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Route 1", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Route 28", exact: true }).click();
   await page.goto("/");
-  const group = page.getByRole("group", { name: "Selected lines" });
-  await expect(group.getByRole("checkbox", { name: "Line 1" })).toBeVisible();
-  await expect(group.getByRole("checkbox", { name: "Line 28" })).toBeVisible();
+  const group = page.getByRole("group", { name: "Selected routes" });
+  await expect(group.getByRole("checkbox", { name: "Route 1" })).toBeVisible();
+  await expect(group.getByRole("checkbox", { name: "Route 28" })).toBeVisible();
   await page.reload();
-  await expect(group.getByRole("checkbox", { name: "Line 28" })).toBeVisible();
+  await expect(group.getByRole("checkbox", { name: "Route 28" })).toBeVisible();
   // Remove one with a tap.
-  await group.getByRole("checkbox", { name: "Line 28" }).click();
-  await expect(group.getByRole("checkbox", { name: "Line 28" })).toBeHidden();
+  await group.getByRole("checkbox", { name: "Route 28" }).click();
+  await expect(group.getByRole("checkbox", { name: "Route 28" })).toBeHidden();
 });
 
 test("saves a set of lines and reapplies it", async ({ page }, info) => {
   await ready(page);
   await page.goto("/lines");
   await openSheet(page, info);
-  await page.getByRole("checkbox", { name: "Line 1", exact: true }).click();
-  await page.getByRole("checkbox", { name: "Line 50", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Route 1", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Route 50", exact: true }).click();
   await page.getByRole("button", { name: "Save this selection" }).click();
   await page.getByPlaceholder(/Name, for example/).fill("Commute");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Clear", exact: true }).first().click();
   await page.getByRole("button", { name: "Commute", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("group", { name: "Selected lines" }).getByRole("checkbox")).toHaveCount(2);
+  await expect(page.getByRole("group", { name: "Selected routes" }).getByRole("checkbox")).toHaveCount(2);
 
   await page.goto("/saved");
   const set = page.getByRole("button", { name: /^Commute/ });
@@ -105,8 +105,8 @@ test("tracks a vehicle across screens, then ends the trip", async ({ page }, inf
   await expect(page.getByText("Next stops")).toBeVisible();
   await page.getByRole("button", { name: "Track", exact: true }).click();
   await expect(page.getByRole("button", { name: "Where do you board?" })).toBeVisible();
-  await page.getByRole("link", { name: "Lines" }).click();
-  await expect(page.getByRole("heading", { name: "Lines" })).toBeVisible();
+  await page.getByRole("link", { name: "Routes" }).click();
+  await expect(page.getByRole("heading", { name: "Routes" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Active trip" })).toBeVisible();
   await page.getByRole("button", { name: "Active trip" }).click();
   await page.getByRole("button", { name: "Where do you board?" }).click();
@@ -171,8 +171,8 @@ test("keeps working offline with the last known data", async ({ page, context })
     await navigator.serviceWorker.ready;
   });
   await page.reload();
-  await page.getByRole("link", { name: "Lines" }).click();
-  await expect(page.getByText(/\d+ lines/)).toBeVisible();
+  await page.getByRole("link", { name: "Routes" }).click();
+  await expect(page.getByText(/\d+ routes/)).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText(/You are offline/)).toBeVisible();
