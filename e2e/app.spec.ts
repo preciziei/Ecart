@@ -98,11 +98,11 @@ test("tracks a vehicle across screens, then ends the trip", async ({ page }, inf
   const row = page.getByRole("button", { name: /IS-/ }).first();
   await row.click();
   await expect(page).toHaveURL(/\/vehicle\//);
-  await page.getByText("Details", { exact: true }).click();
-  await expect(page.getByText("Speed", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Speed:/)).toBeVisible();
   await expect(page.getByText("km/h").first()).toBeVisible();
   await expect(page.getByText("Next stops")).toBeVisible();
-  await page.getByRole("button", { name: "Track", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Follow" })).toBeVisible();
+  await page.getByRole("button", { name: "Navigate", exact: true }).click();
   await expect(page.getByRole("button", { name: "Where do you board?" })).toBeVisible();
   await page.getByRole("link", { name: "Routes" }).click();
   await expect(page.getByRole("checkbox", { name: "Route 1", exact: true })).toBeVisible();

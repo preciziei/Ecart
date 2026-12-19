@@ -1,27 +1,15 @@
 import { useNavigate, useParams } from "react-router-dom";
 import { useData, useMediaQuery, useNow } from "../data";
 import { useT } from "../i18n";
-import { fmtAge } from "../lib/format";
+import { fmtAge, hexToCss, onColor } from "../lib/format";
 import { paths, useBack } from "../routes";
 import { useStore } from "../store";
 import { photoLicenseName } from "../photos";
 import { photoFor } from "../vehicle-files";
-import { Button, IconButton, ListItem, LineBadge, PanelHeader, SectionTitle, cx } from "../ui";
+import { Button, IconButton, ListItem, LineBadge, PanelHeader, SectionTitle, cx, kindIcon } from "../ui";
 import { Icon } from "../icons";
 import { EtaText } from "./common";
 import { TripCard } from "./Trip";
-
-function Stat({ label, value, unit, dim }: { label: string; value: string; unit?: string; dim?: boolean }) {
-  return (
-    <div className="flex-1 rounded-2xl bg-surface-container px-4 py-3">
-      <p className="text-xs text-on-surface-variant">{label}</p>
-      <p className={cx("text-2xl font-medium tabular-nums", dim && "text-on-surface-variant")}>
-        {value}
-        {unit && <span className="ml-1 text-sm font-normal text-on-surface-variant">{unit}</span>}
-      </p>
-    </div>
-  );
-}
 
 export function VehicleScreen() {
   const t = useT();
@@ -72,6 +60,16 @@ export function VehicleScreen() {
   const age = Math.max(0, (now - v.ts) / 1000);
   const following = follow === v.id;
   const upcoming = pattern ? pattern.stops.slice(v.ni, v.ni + v.e.length) : [];
+  const photo = photoFor(v.label);
+  const licenseName = photo ? photoLicenseName(photo.license) : null;
+  const credit = photo
+    ? licenseName
+      ? t("photoByLicense", { author: photo.author, license: licenseName })
+      : t("photoBy", { author: photo.author })
+    : null;
+  const lineCss = route ? hexToCss(route.color) : "#5f6368";
+  const onPhoto = !!photo?.image;
+  const ink = onPhoto ? "#fff" : onColor(route?.color ?? "5f6368");
 
   return (
     <div>
@@ -88,36 +86,62 @@ export function VehicleScreen() {
           )
         }
       />
-      <div className="flex flex-col gap-2 px-4 pb-3">
-        <Button
-          variant="filled"
-          size="lg"
-          icon={tracking ? "close" : "nearMe"}
-          className="w-full"
-          onClick={() => (tracking ? endTrip() : beginTrip({ vehicleId: v.id, patternKey: pattern?.key ?? null }))}
-        >
-          {tracking ? t("stopTrip") : t("track")}
-        </Button>
-        <Button variant="tonal" icon="locate" onClick={() => (following ? setFollow(null) : setFollow(v.id))}>
-          {following ? t("unfollow") : t("follow")}
-        </Button>
-      </div>
-      <div className="flex flex-wrap gap-2 px-4 pb-1 text-sm text-on-surface-variant">
-        {v.w === 1 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-surface-container-high px-3 py-1">
-            <Icon name="accessible" size={16} />
-            {t("wheelchair")}
-          </span>
-        )}
-        {v.b === 1 && <span className="rounded-full bg-surface-container-high px-3 py-1">{t("bikes")}</span>}
-      </div>
-      <details className="px-4 py-2">
-        <summary className="cursor-pointer text-sm font-medium text-primary">{t("details")}</summary>
-        <div className="flex gap-3 pt-3">
-          <Stat label={t("speed")} value={v.spd == null ? "-" : String(Math.round(v.spd))} unit={v.spd == null ? undefined : t("km")} />
-          <Stat label={t("lastUpdate")} value={fmtAge(age)} dim={age > 120} />
+      <div className="px-4 pb-3">
+        <div className="relative aspect-square overflow-hidden rounded-[28px]" style={{ background: lineCss }}>
+          {photo?.image && <img src={photo.image} alt={credit ?? v.label} className="absolute inset-0 size-full object-cover" />}
+          {!photo?.image && (
+            <div className="absolute inset-0 grid place-items-center" style={{ color: ink }}>
+              <Icon name={kindIcon(route?.type)} size={72} />
+            </div>
+          )}
+          <div className={cx("absolute inset-0", onPhoto ? "bg-gradient-to-t from-black/75 via-black/25 to-black/35" : "bg-gradient-to-t from-black/35 to-transparent")} />
+          <div className="relative flex h-full flex-col justify-end gap-3 p-4" style={{ color: onPhoto ? "#fff" : ink }}>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <span>
+                {t("speed")}: {v.spd == null ? "–" : `${Math.round(v.spd)} ${t("km")}`}
+              </span>
+              <span className={cx(age > 120 && "opacity-70")}>
+                {t("lastUpdate")}: {fmtAge(age)}
+              </span>
+              {v.w === 1 && (
+                <span className="inline-flex items-center gap-1">
+                  <Icon name="accessible" size={16} />
+                  {t("wheelchair")}
+                </span>
+              )}
+              {v.b === 1 && <span>{t("bikes")}</span>}
+            </div>
+            {photo && credit && (
+              <a href={photo.source} target="_blank" rel="noreferrer" className="truncate text-xs underline-offset-2 hover:underline" style={{ color: onPhoto ? "#fff" : ink }}>
+                {credit}
+              </a>
+            )}
+            <div className="flex items-center gap-2">
+              <Button
+                variant="filled"
+                size="lg"
+                icon={tracking ? "close" : "nearMe"}
+                className="min-w-0 flex-1"
+                onClick={() => (tracking ? endTrip() : beginTrip({ vehicleId: v.id, patternKey: pattern?.key ?? null }))}
+              >
+                {tracking ? t("stopTrip") : t("navigate")}
+              </Button>
+              <button
+                type="button"
+                aria-label={following ? t("unfollow") : t("follow")}
+                aria-pressed={following}
+                onClick={() => (following ? setFollow(null) : setFollow(v.id))}
+                className={cx(
+                  "state grid size-14 shrink-0 place-items-center rounded-full",
+                  following ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface",
+                )}
+              >
+                <Icon name="locate" size={24} />
+              </button>
+            </div>
+          </div>
         </div>
-      </details>
+      </div>
       {!pattern && <p className="px-4 py-3 text-sm text-on-surface-variant">{t("noRouteData")}</p>}
       {pattern && (
         <>
@@ -139,25 +163,6 @@ export function VehicleScreen() {
           {v.q < 2 && upcoming.length > 0 && <p className="px-4 pt-2 text-xs text-on-surface-variant">{t("estimatedHint")}</p>}
         </>
       )}
-      <VehiclePhoto label={v.label} />
-    </div>
-  );
-}
-
-function VehiclePhoto({ label }: { label: string }) {
-  const t = useT();
-  const photo = photoFor(label);
-  if (!photo) return null;
-  const licenseName = photoLicenseName(photo.license);
-  const credit = licenseName
-    ? t("photoByLicense", { author: photo.author, license: licenseName })
-    : t("photoBy", { author: photo.author });
-  return (
-    <div className="px-4 pt-4">
-      {photo.image && <img src={photo.image} alt={credit} className="mb-2 max-h-80 w-full rounded-2xl bg-surface-container object-contain" />}
-      <a href={photo.source} target="_blank" rel="noreferrer" className="text-sm text-primary">
-        {credit}
-      </a>
     </div>
   );
 }
