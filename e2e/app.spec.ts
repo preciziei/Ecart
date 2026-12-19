@@ -19,7 +19,7 @@ test("opens on Explore with search, nearby, and the main navigation", async ({ p
   await ready(page);
   await expect(page.getByRole("application", { name: "Map" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Where to?" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Nearby" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nearby stations" })).toBeVisible();
   await expect(page.getByRole("button", { name: "My location", exact: true })).toBeVisible();
   if (!isPhone(info.project.name)) await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
   await page.getByRole("link", { name: "Routes" }).click();
@@ -37,7 +37,7 @@ test("nav is Explore, Lines and Saved on phone and desktop", async ({ page }, in
   else await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
   await page.goto("/stations");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Nearby" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nearby stations" })).toBeVisible();
 });
 
 test("selects several lines and keeps them after a reload", async ({ page }, info) => {

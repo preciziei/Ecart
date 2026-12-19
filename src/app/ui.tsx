@@ -327,10 +327,13 @@ export function SwipeToDismiss({ onDismiss, children }: { onDismiss: () => void;
   );
 }
 
-export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function SectionTitle({ children, action, icon }: { children: ReactNode; action?: ReactNode; icon?: IconName }) {
   return (
     <div className="flex items-center justify-between px-4 pb-1 pt-4">
-      <h2 className="text-sm font-medium text-primary">{children}</h2>
+      <h2 className="flex items-center gap-2 text-sm font-medium text-primary">
+        {icon && <Icon name={icon} size={18} />}
+        {children}
+      </h2>
       {action}
     </div>
   );

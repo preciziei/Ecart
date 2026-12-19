@@ -82,7 +82,7 @@ export function ExploreScreen() {
       <div className="px-4 pb-2">
         <SelectedChips />
       </div>
-      <SectionTitle>{t("nearby")}</SectionTitle>
+      <SectionTitle icon="stop">{t("nearby")}</SectionTitle>
       {!me && (
         <div className="flex flex-col items-start gap-2 px-4 py-2">
           <Button icon="locate" onClick={() => requestLocation()} disabled={locating}>
@@ -100,20 +100,25 @@ export function ExploreScreen() {
           <div key={s.id}>
             <ListItem
               leading={<Icon name="stop" className="text-primary" />}
-              title={multi ? s.name : <StopTitle id={s.stops[0]} name={s.name} />}
-              subtitle={
+              title={
                 multi ? (
-                  t("stationStops", { n: s.stops.length })
+                  s.name
                 ) : (
-                  <span className="flex flex-col gap-1">
-                    <span className="inline-flex items-center gap-1">
-                      <Icon name="walk" size={14} />
-                      {t("walkMin", { n: walkMinutes(d) })} · {fmtDist(d)}
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0 truncate">
+                      <StopTitle id={s.stops[0]} name={s.name} />
                     </span>
-                    <NextChips arrivals={arrivals} />
+                    <span className="flex shrink-0 flex-col items-end whitespace-nowrap text-sm font-normal leading-tight text-on-surface-variant">
+                      <span className="inline-flex items-center gap-1">
+                        <Icon name="walk" size={14} />
+                        {t("walkMin", { n: walkMinutes(d) })}
+                      </span>
+                      <span className="tabular-nums">{fmtDist(d)}</span>
+                    </span>
                   </span>
                 )
               }
+              subtitle={multi ? t("stationStops", { n: s.stops.length }) : <NextChips arrivals={arrivals} />}
               trailing={multi ? <Icon name="expand" size={20} className={open ? "rotate-180" : undefined} /> : undefined}
               selected={open}
               onClick={() => choose(s.id)}
@@ -123,7 +128,7 @@ export function ExploreScreen() {
         );
       })}
 
-      <SectionTitle>{t("favorites")}</SectionTitle>
+      <SectionTitle icon="star">{t("favorites")}</SectionTitle>
       {favorites.length === 0 && <p className="px-4 py-3 text-on-surface-variant">{t("noFavorites")}</p>}
       {favorites.slice(0, 6).map((id) => {
         const stop = index?.stopsById.get(id);
