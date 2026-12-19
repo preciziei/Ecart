@@ -19,7 +19,6 @@ const en = {
   settings: "Settings",
   searchPlaceholder: "Place, stop, or route",
   explore: "Explore",
-  exploreHint: "What's near you, and where you're going.",
   whereTo: "Where to?",
   nearby: "Nearby",
   nearbyEmpty: "No stops close to you yet.",
@@ -124,7 +123,6 @@ const en = {
   credits:
     "Live data: CTP Iași via Tranzy open data. Map: OpenFreeMap and OpenStreetMap contributors. Arrival times are estimates calculated by Ecart.",
   vehiclesOnMap: "{n} vehicles",
-  linesOnMap: "{n} routes",
   vehicleNotFound: "This vehicle is not reporting right now.",
   stopNotFound: "Unknown stop",
   lineNotFound: "Unknown route",
@@ -215,7 +213,6 @@ const ro: Record<Key, string> = {
   settings: "Setări",
   searchPlaceholder: "Loc, stație sau rută",
   explore: "Explorează",
-  exploreHint: "Ce e aproape de tine și unde mergi.",
   whereTo: "Unde mergi?",
   nearby: "Aproape",
   nearbyEmpty: "Nicio stație aproape de tine.",
@@ -320,7 +317,6 @@ const ro: Record<Key, string> = {
   credits:
     "Date live: CTP Iași prin Tranzy open data. Hartă: OpenFreeMap și contribuitorii OpenStreetMap. Timpii de sosire sunt estimări calculate de Ecart.",
   vehiclesOnMap: "{n} vehicule",
-  linesOnMap: "{n} rute",
   vehicleNotFound: "Acest vehicul nu raportează acum.",
   stopNotFound: "Stație necunoscută",
   lineNotFound: "Rută necunoscută",

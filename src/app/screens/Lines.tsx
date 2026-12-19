@@ -4,11 +4,11 @@ import type { RouteInfo } from "../../shared/types";
 import { useData } from "../data";
 import { Icon } from "../icons";
 import { useT, type Key } from "../i18n";
-import { onColor, hexToCss, isGarageRoute, isUnknownRoute, routeKind, type RouteKind } from "../lib/format";
+import { onColor, hexToCss, routeKind, type RouteKind } from "../lib/format";
 import { haptic } from "../native/haptics";
 import { paths } from "../routes";
 import { useStore } from "../store";
-import { Button, PanelHeader, SectionTitle, cx, toast } from "../ui";
+import { Button, SectionTitle, cx, toast } from "../ui";
 import { VehicleList } from "./Vehicles";
 
 const KIND_LABEL: Record<RouteKind, Key> = { tram: "tram", trolleybus: "trolleybus", bus: "bus" };
@@ -165,17 +165,10 @@ export function LinesScreen() {
   const t = useT();
   const { index, snapshot } = useData();
   const showIdleLines = useStore((s) => s.showIdleLines);
-  const showGarage = useStore((s) => s.showGarage);
-  const showUnknown = useStore((s) => s.showUnknown);
   const selected = useStore((s) => s.selected);
   const counts = new Map<string, number>();
-  const lineIds = new Set<string>();
   for (const v of snapshot?.vehicles ?? []) {
     counts.set(v.r, (counts.get(v.r) ?? 0) + 1);
-    const short = index?.routesById.get(v.r)?.short;
-    if (isGarageRoute(v.r, short) && !showGarage) continue;
-    if (isUnknownRoute(v.r, short) && !showUnknown) continue;
-    lineIds.add(v.r);
   }
 
   const groups = KIND_ORDER.map((k) => ({
@@ -189,16 +182,6 @@ export function LinesScreen() {
 
   return (
     <div className="pb-4">
-      <PanelHeader
-        title={t("lines")}
-        actions={
-          snapshot ? (
-            <span className="whitespace-nowrap pr-3 text-sm tabular-nums text-on-surface-variant">
-              {t("linesOnMap", { n: lineIds.size })}
-            </span>
-          ) : undefined
-        }
-      />
       <PresetBar />
       {groups.map((g) => (
         <section key={g.kind} aria-label={t(KIND_LABEL[g.kind])}>

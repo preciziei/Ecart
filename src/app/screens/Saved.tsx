@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { haptic } from "../native/haptics";
 import { paths } from "../routes";
 import { useStore } from "../store";
-import { LineBadge, ListItem, PanelHeader, SectionTitle, IconButton, SwipeToDismiss, toast } from "../ui";
+import { LineBadge, ListItem, SectionTitle, IconButton, SwipeToDismiss, toast } from "../ui";
 import { NextChips, StopTitle, useArrivals } from "./common";
 
 function StopRow({ id, star, onRemove }: { id: string; star?: boolean; onRemove?: () => void }) {
@@ -57,7 +57,6 @@ export function SavedScreen() {
 
   return (
     <div className="pb-4">
-      <PanelHeader title={t("saved")} />
       {places.length > 0 && (
         <>
           <SectionTitle>{t("places")}</SectionTitle>

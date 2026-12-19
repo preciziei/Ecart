@@ -9,7 +9,7 @@ import { useT } from "../i18n";
 import { fmtDist } from "../lib/format";
 import { paths } from "../routes";
 import { requestLocation, useStore } from "../store";
-import { Button, ListItem, PanelHeader, SectionTitle } from "../ui";
+import { Button, ListItem, SectionTitle } from "../ui";
 import { NextChips, StopTitle } from "./common";
 import { SelectedChips } from "./Home";
 
@@ -79,7 +79,6 @@ export function ExploreScreen() {
 
   return (
     <div className="pb-4">
-      <PanelHeader title={t("explore")} subtitle={t("exploreHint")} />
       <div className="px-4 pb-2">
         <SelectedChips />
       </div>
