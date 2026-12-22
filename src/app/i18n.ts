@@ -202,7 +202,6 @@ const en = {
   clearTrip: "Clear trip",
   toStop: "To {x}",
   fromStop: "from {x}",
-  archNoticeTitle: "A new architecture",
   archNoticeBody:
     "The project is moving to a new architecture, and updates to this version will stop. The app will keep working for a while, until the new version is released. In the meantime, anyone who wants to contribute can join the Discord server, where suggestions for the final product will be considered.",
   archNoticeJoin: "Join the team on Discord",
@@ -412,7 +411,6 @@ const ro: Record<Key, string> = {
   clearTrip: "Șterge cursa",
   toStop: "Spre {x}",
   fromStop: "din {x}",
-  archNoticeTitle: "Arhitectură nouă",
   archNoticeBody:
     "Proiectul se mută pe o nouă arhitectură, iar actualizările la această versiune se vor opri. Aplicația va continua să funcționeze o perioadă, până când noua versiune se va lansa. Între timp, oricine dorește să contribuie se poate alătura serverului de Discord, unde vor fi luate în considerare sugestiile pentru produsul final.",
   archNoticeJoin: "Alătură-te echipei pe Discord",

@@ -13,22 +13,24 @@ async function ready(page: Page) {
   await page.goto("/");
   // The loading overlay disappears once the static bundle is in.
   await expect(page.getByText("Loading the network")).toBeHidden();
-  await page.getByRole("button", { name: "Don't show again" }).click();
+  await page.getByRole("button", { name: "Nu mai afișa" }).click();
 }
 
 test("startup notice can be closed, joined, or hidden for later launches", async ({ page }) => {
   await page.goto("/");
-  const dialog = page.getByRole("dialog", { name: "A new architecture" });
+  const dialog = page.getByRole("dialog", { name: /Proiectul se mută pe o nouă arhitectură/ });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Join the team on Discord" })).toHaveAttribute(
+  await expect(dialog.getByRole("heading")).toHaveCount(0);
+  await expect(dialog.getByText("🎤🐌")).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Alătură-te echipei pe Discord" })).toHaveAttribute(
     "href",
     "https://discord.gg/AeeHD8w92v",
   );
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.getByRole("button", { name: "Închide" }).click();
   await expect(dialog).toBeHidden();
   await page.reload();
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Don't show again" }).click();
+  await dialog.getByRole("button", { name: "Nu mai afișa" }).click();
   await expect(dialog).toBeHidden();
   await page.reload();
   await expect(page.getByText("Loading the network")).toBeHidden();

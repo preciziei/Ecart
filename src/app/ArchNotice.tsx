@@ -1,19 +1,20 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { useT } from "./i18n";
+import { translate } from "./i18n";
 import { useBackHandler } from "./native/back";
 import { useStore } from "./store";
 import { Button, IconButton } from "./ui";
 
 export const DISCORD_INVITE = "https://discord.gg/AeeHD8w92v";
 
+const t = (key: Parameters<typeof translate>[1]) => translate("ro", key);
+
 /** Startup notice about the architecture move. X hides it for this session; Don't show again persists. */
 export function ArchNotice() {
-  const t = useT();
   const hydrated = useStore((s) => s.hydrated);
   const hideArchNotice = useStore((s) => s.hideArchNotice);
   const setHideArchNotice = useStore((s) => s.setHideArchNotice);
   const [dismissed, setDismissed] = useState(false);
-  const titleId = useId();
+  const bodyId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const open = hydrated && !hideArchNotice && !dismissed;
 
@@ -49,7 +50,7 @@ export function ArchNotice() {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby={bodyId}
         tabIndex={-1}
         className="fade-in relative w-full max-w-md rounded-[28px] bg-surface-container-high p-6 text-on-surface shadow-elev3 outline-none"
         onClick={(e) => e.stopPropagation()}
@@ -60,10 +61,9 @@ export function ArchNotice() {
         <p className="pr-10 text-4xl leading-none" aria-hidden="true">
           🎤🐌
         </p>
-        <h2 id={titleId} className="mt-3 text-xl font-medium">
-          {t("archNoticeTitle")}
-        </h2>
-        <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">{t("archNoticeBody")}</p>
+        <p id={bodyId} className="mt-3 text-sm leading-relaxed text-on-surface-variant">
+          {t("archNoticeBody")}
+        </p>
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="text" onClick={() => setHideArchNotice(true)}>
             {t("archNoticeHide")}
