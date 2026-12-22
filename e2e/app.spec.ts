@@ -13,7 +13,27 @@ async function ready(page: Page) {
   await page.goto("/");
   // The loading overlay disappears once the static bundle is in.
   await expect(page.getByText("Loading the network")).toBeHidden();
+  await page.getByRole("button", { name: "Don't show again" }).click();
 }
+
+test("startup notice can be closed, joined, or hidden for later launches", async ({ page }) => {
+  await page.goto("/");
+  const dialog = page.getByRole("dialog", { name: "A new architecture" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Join the server" })).toHaveAttribute(
+    "href",
+    "https://discord.gg/AeeHD8w92v",
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Don't show again" }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Loading the network")).toBeHidden();
+  await expect(dialog).toHaveCount(0);
+});
 
 test("opens on Explore with search, nearby, and the main navigation", async ({ page }, info) => {
   await ready(page);

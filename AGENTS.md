@@ -50,7 +50,7 @@ flowchart LR
 
 ## Persisted state (zustand, localStorage key `ecart-prefs`)
 
-`selected`, `presets`, `favorites`, `recentStops` (max 8), `places` (home/work), `trip`, `tripNotify`, `seed`, `mode`, `lang`, `autoInstall`.
+`selected`, `presets`, `favorites`, `recentStops` (max 8), `places` (home/work), `trip`, `tripNotify`, `hideArchNotice`, `seed`, `mode`, `lang`, `autoInstall`.
 Everything else in `store.ts` (dark, follow, destination, me, locating, sheetPad, uiAccent, mapAccent...) is session-only. Large data goes to IndexedDB, not here.
 The phone nav is Explore, Routes, Saved. Settings is in the top bar on a phone and in the rail on desktop. `/stations` and `/nearby` redirect to Explore.
 

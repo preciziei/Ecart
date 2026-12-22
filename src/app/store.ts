@@ -64,6 +64,8 @@ interface State {
   places: PinnedPlace[];
   /** Ongoing notification and get-off alert while a trip is active. */
   tripNotify: boolean;
+  /** Hide the architecture-migration notice on later launches. */
+  hideArchNotice: boolean;
   hydrated: boolean;
 
   toggleRoute: (id: string) => void;
@@ -89,6 +91,7 @@ interface State {
   setPlace: (p: PinnedPlace) => void;
   clearPlace: (slot: PinnedPlace["slot"]) => void;
   setTripNotify: (b: boolean) => void;
+  setHideArchNotice: (b: boolean) => void;
 
   /* ---- session only ---- */
   dark: boolean;
@@ -166,6 +169,7 @@ export const useStore = create<State>()(
       autoPan: true,
       places: [],
       tripNotify: true,
+      hideArchNotice: false,
       hydrated: false,
 
       toggleRoute: (id) => {
@@ -210,6 +214,7 @@ export const useStore = create<State>()(
       setPlace: (place) => set((s) => ({ places: [...s.places.filter((p) => p.slot !== place.slot), place] })),
       clearPlace: (slot) => set((s) => ({ places: s.places.filter((p) => p.slot !== slot) })),
       setTripNotify: (tripNotify) => set({ tripNotify }),
+      setHideArchNotice: (hideArchNotice) => set({ hideArchNotice }),
 
       dark: false,
       follow: null,
@@ -300,6 +305,7 @@ export const useStore = create<State>()(
         autoPan: s.autoPan,
         places: s.places,
         tripNotify: s.tripNotify,
+        hideArchNotice: s.hideArchNotice,
         trip: s.trip,
       }),
       onRehydrateStorage: () => (state) => {

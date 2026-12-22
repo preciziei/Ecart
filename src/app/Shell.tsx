@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { ArchNotice } from "./ArchNotice";
 import { useData, useMediaQuery, useNow, useOnline } from "./data";
 import { Icon, type IconName } from "./icons";
 import { useT } from "./i18n";
@@ -837,6 +838,7 @@ export function Shell() {
       {!desktop && <NavBar />}
       <TripRuntime />
       <Snackbar />
+      <ArchNotice />
     </div>
   );
 }
