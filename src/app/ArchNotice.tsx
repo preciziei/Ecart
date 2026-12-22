@@ -58,7 +58,7 @@ export function ArchNotice() {
           <IconButton icon="close" label={t("close")} onClick={close} />
         </div>
         <p className="pr-10 text-4xl leading-none" aria-hidden="true">
-          🐌🎤
+          🎤🐌
         </p>
         <h2 id={titleId} className="mt-3 text-xl font-medium">
           {t("archNoticeTitle")}

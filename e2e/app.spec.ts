@@ -20,7 +20,7 @@ test("startup notice can be closed, joined, or hidden for later launches", async
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "A new architecture" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Join the server" })).toHaveAttribute(
+  await expect(dialog.getByRole("link", { name: "Join the team on Discord" })).toHaveAttribute(
     "href",
     "https://discord.gg/AeeHD8w92v",
   );

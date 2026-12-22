@@ -309,10 +309,13 @@ export const useStore = create<State>()(
         trip: s.trip,
       }),
       onRehydrateStorage: () => (state) => {
-        const trip = state?.trip;
-        if (trip && (typeof trip.startedAt !== "number" || !trip.vehicleId)) useStore.setState({ trip: null });
-        else setTripActive(!!trip?.vehicleId);
-        useStore.setState({ hydrated: true });
+        // localStorage hydration finishes while `useStore` is still initializing, so defer the writes.
+        queueMicrotask(() => {
+          const trip = state?.trip;
+          if (trip && (typeof trip.startedAt !== "number" || !trip.vehicleId)) useStore.setState({ trip: null });
+          else setTripActive(!!trip?.vehicleId);
+          useStore.setState({ hydrated: true });
+        });
       },
     },
   ),
